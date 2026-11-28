@@ -171,7 +171,15 @@ export const matricial = (empresa) => opcionActiva(empresa.funciones, OPCION_IMP
 // Medido en pruebas impresas (prueba con la cola USB001 de esta PC): el texto salía a ~26 pt del borde izquierdo y a ~130 pt del derecho; la impresora llega como máximo
 // a 576 pt desde donde empieza (~14 pt dentro del papel). Zona 81..573 pt = a ~95 pt de cada borde del papel y antes del límite de 576 pt.
 // El contenido más ancho termina en ancho - 45 (la línea de LUGAR Y FECHA), por eso ancho = 573 + 45.
-export const MATRICIAL = { izquierda: 81, ancho: 618 };
+// Desplazamiento horizontal ajustable por equipo (mm, + = a la derecha): Administración → Empresa → Calibrar impresora. Se guarda en este navegador porque la impresora es de este equipo.
+export const CLAVE_AJUSTE_MATRICIAL = "ajusteMatricialMm";
+const ajusteMatricial = () => {
+  try { return (Number(localStorage.getItem(CLAVE_AJUSTE_MATRICIAL)) || 0) * 2.835; } catch { return 0; }
+};
+export const MATRICIAL = {
+  get izquierda() { return 81 + ajusteMatricial(); },
+  get ancho() { return 618 + ajusteMatricial(); },
+};
 
 // Logo en blanco y negro puro (sin grises ni transparencias) para la matricial: { src, width, height } con la altura dada en pt, o null si falla.
 export async function logoBlancoNegro(url, alto) {
