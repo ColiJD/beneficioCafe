@@ -7,6 +7,7 @@ import autoTable from "jspdf-autotable";
 import {
   matricial,
   MATRICIAL,
+  BAJAR_MATRICIAL,
   logoBlancoNegro,
   numeroALetras,
   cleanText,
@@ -228,12 +229,12 @@ export const exportDeposito = async (formState) => {
     doc.text(
       `${empresa.nombre} - ${empresa.ciudad}, ${empresa.pais}`,
       pageWidth / 2,
-      offsetY + pageHeight / 2 - 15,
+      (mat ? 0 : offsetY) + pageHeight / 2 - 15,
       { align: "center" },
     );
   };
 
-  drawComprobante(0);
+  drawComprobante(mat ? BAJAR_MATRICIAL : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
 
