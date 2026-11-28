@@ -5,6 +5,7 @@ import { siguienteCodigo, validarFicha } from "@/lib/lotes";
 
 // Ingresos al inventario (Entrada) posteriores al corte del saldo anterior, con lo que falta por clasificar.
 // Una compra directa trae su proveedor; el resto se completa en la ficha.
+// Se excluye el café que vuelve de un secado hecho con lote: ya tiene su propio lote.
 const PENDIENTES = `
   SELECT m.movimientoID, m.fecha, m.referenciaTipo, m.cantidadQQ, m.cantidadSacos, ic.productoID, p.productName AS producto,
          c.clienteID, c.compradorID,
@@ -17,7 +18,9 @@ const PENDIENTES = `
   LEFT JOIN compra c ON m.referenciaTipo LIKE 'Compra directa%' AND c.compraId = m.referenciaID
   LEFT JOIN cliente cl ON cl.clienteID = c.clienteID
   LEFT JOIN compradores co ON co.compradorId = c.compradorID
+  LEFT JOIN secado sd ON m.referenciaTipo LIKE '%Secado #%' AND sd.secadoId = m.referenciaID
   WHERE m.tipoMovimiento = 'Entrada'
+    AND sd.loteID IS NULL
     AND m.movimientoID > (SELECT COALESCE(MAX(referenciaID), 0) FROM lote WHERE origen = 'SALDO_ANTERIOR')`;
 
 export async function GET(req) {
@@ -39,8 +42,10 @@ export async function GET(req) {
     })));
     const lotes = await prisma.$queryRaw`
       SELECT l.loteID, l.codigo, l.fecha, l.origen, l.cantidadQQ, l.saldoQQ, l.humedad, p.productName AS producto,
-             v.nombre AS variedad, q.nombre AS calidad, f.nombre AS finca
+             v.nombre AS variedad, q.nombre AS calidad, f.nombre AS finca,
+             TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente, co.compradorNombre AS comprador
       FROM lote l JOIN producto p ON p.productID = l.productoID
+      LEFT JOIN cliente cl ON cl.clienteID = l.clienteID LEFT JOIN compradores co ON co.compradorId = l.compradorID
       LEFT JOIN variedad v ON v.variedadID = l.variedadID LEFT JOIN calidad q ON q.calidadID = l.calidadID LEFT JOIN finca f ON f.fincaID = l.fincaID
       ORDER BY l.loteID DESC LIMIT 200`;
     return Response.json({ pendientes, lotes: lotes.map((l) => ({ ...l, cantidadQQ: Number(l.cantidadQQ), saldoQQ: Number(l.saldoQQ), humedad: l.humedad == null ? null : Number(l.humedad) })) });
@@ -67,7 +72,7 @@ export async function POST(req) {
         const sacos = Number(sa.cantidadQQ) > 0 ? redondear((Number(sa.cantidadSacos) * f.cantidadQQ) / Number(sa.cantidadQQ)) : 0;
         const restante = redondear(saldo - f.cantidadQQ);
         await tx.lote.update({ where: { loteID: sa.loteID }, data: { saldoQQ: restante, estado: restante > 0 ? sa.estado : "Agotado" } });
-        origen = { productoID: sa.productoID, fecha: new Date(), clienteID: null, compradorID: null, sacos, tipo: "LOTE", ref: sa.loteID, loteOrigenID: sa.loteID };
+        origen = { productoID: sa.productoID, fecha: new Date(), clienteID: f.clienteID, compradorID: null, sacos, tipo: "LOTE", ref: sa.loteID, loteOrigenID: sa.loteID };
       } else {
         await tx.$queryRaw`SELECT movimientoID FROM movimientoinventario WHERE movimientoID = ${f.movimientoID} FOR UPDATE`;
         const [m] = await tx.$queryRawUnsafe(`${PENDIENTES} AND m.movimientoID = ${f.movimientoID}`);
@@ -75,7 +80,7 @@ export async function POST(req) {
         const pendiente = redondear(Number(m.cantidadQQ) - Number(m.clasificadoQQ));
         if (f.cantidadQQ > pendiente) throw new ErrorNegocio(`Solo quedan ${pendiente.toFixed(2)} QQ por clasificar en este ingreso`);
         const sacos = Number(m.cantidadQQ) > 0 ? redondear((Number(m.cantidadSacos) * f.cantidadQQ) / Number(m.cantidadQQ)) : 0;
-        origen = { productoID: m.productoID, fecha: m.fecha, clienteID: m.clienteID, compradorID: m.compradorID, sacos, tipo: "MOVIMIENTO", ref: f.movimientoID, loteOrigenID: null };
+        origen = { productoID: m.productoID, fecha: m.fecha, clienteID: m.clienteID ?? f.clienteID, compradorID: m.compradorID, sacos, tipo: "MOVIMIENTO", ref: f.movimientoID, loteOrigenID: null };
       }
       const codigo = await siguienteCodigo(tx, cosecha);
       return tx.lote.create({

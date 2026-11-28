@@ -1,4 +1,6 @@
 import { ErrorNegocio, redondear } from "@/lib/inventarioMov";
+import { getEmpresa } from "@/lib/empresa";
+import { OPCION_TRAZABILIDAD, opcionActiva } from "@/lib/empresa-cliente";
 
 // shortcut: prefijo fijo; subirlo a un campo de empresa cuando otro cliente use otra sigla.
 export const PREFIJO_LOTE = "CH";
@@ -30,9 +32,63 @@ export function validarFicha(b) {
   const fincaID = id(b.fincaID, "la finca");
   const humedad = Number(b.humedad);
   if (b.humedad === "" || b.humedad == null || !(humedad >= 0 && humedad <= 100)) throw new ErrorNegocio("La humedad debe estar entre 0 y 100 %");
+  // Proveedor (productor): opcional; solo cuenta cuando el ingreso no trae uno (saldo anterior).
+  const clienteID = b.clienteID ? id(b.clienteID, "el proveedor") : null;
   return {
-    movimientoID, loteOrigenID, cantidadQQ, variedadID, calidadID, fincaID,
+    movimientoID, loteOrigenID, cantidadQQ, variedadID, calidadID, fincaID, clienteID,
     humedad: redondear(humedad),
     observaciones: String(b.observaciones ?? "").trim().slice(0, 200) || null,
   };
+}
+
+/** ¿La empresa usa trazabilidad por lote? Con ella encendida, secar exige un lote clasificado. */
+export async function trazabilidadActiva() {
+  return opcionActiva((await getEmpresa()).funciones, OPCION_TRAZABILIDAD);
+}
+
+/** Bloquea el lote y lo devuelve; error si no existe. */
+async function lotear(tx, loteID) {
+  await tx.$queryRaw`SELECT loteID FROM lote WHERE loteID = ${Number(loteID)} FOR UPDATE`;
+  const l = await tx.lote.findUnique({ where: { loteID: Number(loteID) } });
+  if (!l) throw new ErrorNegocio("El lote no existe", 404);
+  return l;
+}
+
+/** Suma (o resta, con cantidad negativa) saldo al lote y ajusta su estado. Lanza si no alcanza. */
+export async function moverLote(tx, loteID, cantidadQQ) {
+  const l = await lotear(tx, loteID);
+  const nuevo = redondear(Number(l.saldoQQ) + cantidadQQ);
+  if (nuevo < 0) throw new ErrorNegocio(`El lote ${l.codigo} solo tiene ${Number(l.saldoQQ).toFixed(2)} QQ disponibles`);
+  await tx.lote.update({ where: { loteID: l.loteID }, data: { saldoQQ: nuevo, estado: nuevo > 0 ? "Disponible" : "Agotado" } });
+  return l;
+}
+
+/** Descuenta del lote lo que entra a secar: debe estar clasificado y ser del mismo producto. */
+export async function consumirParaSecado(tx, loteID, productoID, cantidadQQ) {
+  const l = await lotear(tx, loteID);
+  if (l.origen === "SALDO_ANTERIOR" || !l.calidadID) throw new ErrorNegocio(`El lote ${l.codigo} no está clasificado: clasifíquelo antes de secarlo`);
+  if (l.productoID !== Number(productoID)) throw new ErrorNegocio(`El lote ${l.codigo} es de otro tipo de café`);
+  await moverLote(tx, loteID, -cantidadQQ);
+  return l;
+}
+
+/** Al finalizar el secado nace el lote del café seco: mismo origen (variedad, calidad, finca), código <lote>-S<n>. */
+export async function crearLoteSeco(tx, loteID, productoID, cantidadQQ, humedad, usuarioId) {
+  const l = await lotear(tx, loteID);
+  const n = (await tx.lote.count({ where: { loteOrigenID: l.loteID, origen: "SECADO" } })) + 1;
+  return tx.lote.create({
+    data: {
+      codigo: `${l.codigo}-S${n}`, productoID: Number(productoID), cosechaID: l.cosechaID, fecha: new Date(),
+      cantidadQQ, cantidadSacos: 0, saldoQQ: cantidadQQ, variedadID: l.variedadID, calidadID: l.calidadID, fincaID: l.fincaID,
+      clienteID: l.clienteID, compradorID: l.compradorID, humedad, origen: "SECADO", referenciaTipo: "LOTE", referenciaID: l.loteID,
+      loteOrigenID: l.loteID, usuarioId: usuarioId || null,
+    },
+  });
+}
+
+/** Anula el lote del café seco; solo si nadie lo ha usado todavía. */
+export async function anularLoteSeco(tx, loteSalidaID) {
+  const l = await lotear(tx, loteSalidaID);
+  if (Number(l.saldoQQ) !== Number(l.cantidadQQ)) throw new ErrorNegocio(`El café seco del lote ${l.codigo} ya se usó: no se puede anular el secado`);
+  await tx.lote.update({ where: { loteID: l.loteID }, data: { saldoQQ: 0, estado: "Anulado" } });
 }

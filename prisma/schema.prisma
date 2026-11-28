@@ -522,6 +522,8 @@ model secado {
   observaciones     String?   @db.Text
   createdAt         DateTime  @default(now()) @db.DateTime(0)
   productoIdDestino Int?
+  loteID            Int?
+  loteSalidaID      Int?
   productoDestino   producto? @relation("ProductoSalida", fields: [productoIdDestino], references: [productID], onDelete: NoAction, onUpdate: NoAction)
   producto          producto  @relation("ProductoEntrada", fields: [productoId], references: [productID], onDelete: NoAction, onUpdate: NoAction)
   secadora          secadora  @relation(fields: [secadoraId], references: [secadoraId], onDelete: NoAction, onUpdate: NoAction)

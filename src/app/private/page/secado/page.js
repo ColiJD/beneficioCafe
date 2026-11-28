@@ -33,6 +33,10 @@ export default function PageSecado() {
   const [secadoraId, setSecadoraId] = useState(null);
   const [productoId, setProductoId] = useState(null);
   const [productoIdDestino, setProductoIdDestino] = useState(null);
+  // Trazabilidad: lote del que sale el café (obligatorio cuando la empresa la usa)
+  const [lotes, setLotes] = useState([]);
+  const [obligatorioLote, setObligatorioLote] = useState(false);
+  const [lote, setLote] = useState(null);
   // cantidadEntradaQQ: lo que el usuario escribe → ya son QQ Oro (igual que el inventario)
   const [cantidadEntradaQQ, setCantidadEntradaQQ] = useState(0);
   const [humedadInicial, setHumedadInicial] = useState(45);
@@ -54,11 +58,14 @@ export default function PageSecado() {
 
   const cargarDatos = async () => {
     try {
-      const [sec, prod, reg] = await Promise.all([
+      const [sec, prod, reg, lt] = await Promise.all([
         obtenerSecadorasSelect(messageApiRef.current),
         obtenerProductosSelect(messageApiRef.current),
         obtenerSecados(),
+        fetch("/api/secado/lotes").then((r) => (r.ok ? r.json() : { obligatorio: false, lotes: [] })),
       ]);
+      setLotes(lt.lotes);
+      setObligatorioLote(lt.obligatorio);
       setSecadoras(sec.filter(s => s.data.estado === "Disponible"));
       setProductos(prod);
 
@@ -99,6 +106,10 @@ export default function PageSecado() {
     if (!secadoraId || !productoId || cantidadEntradaQQ <= 0) {
       return messageApi.warning("Complete todos los datos obligatorios.");
     }
+    if (obligatorioLote) {
+      if (!lote) return messageApi.warning("Seleccione el lote a secar.");
+      if (parseFloat(cantidadEntradaQQ) > lote.data.saldoQQ) return messageApi.error(`El lote ${lote.data.codigo} solo tiene ${lote.data.saldoQQ} QQ disponibles.`);
+    }
     const capacidadMax = parseFloat(secadoraId.data?.capacidad || 0);
     if (capacidadMax > 0 && parseFloat(cantidadEntradaQQ) > capacidadMax) {
       return messageApi.error(`Exceso de capacidad. Máximo: ${capacidadMax} QQ.`);
@@ -112,6 +123,7 @@ export default function PageSecado() {
       secadoraId: secadoraId?.value || secadoraId,
       productoId: productoId?.value || productoId,
       productoIdDestino: productoIdDestino?.value || productoIdDestino,
+      loteId: lote?.value,
       cantidadEntradaQQ,   // QQ Oro → se descuenta del inventario de café húmedo
       humedadInicial,
       observaciones
@@ -178,6 +190,7 @@ export default function PageSecado() {
     setSecadoraId(null);
     setProductoId(null);
     setProductoIdDestino(null);
+    setLote(null);
     setCantidadEntradaQQ(0);
     setHumedadInicial(45);
     setObservaciones("");
@@ -213,7 +226,7 @@ export default function PageSecado() {
           </div>
           <div>
             <Text strong style={{ fontSize: "14px", color: "#1C1917", display: "block" }}>{r.secadora?.nombre || "—"}</Text>
-            <Text type="secondary" style={{ fontSize: "11px" }}>{r.producto?.productName || "—"}</Text>
+            <Text type="secondary" style={{ fontSize: "11px" }}>{r.producto?.productName || "—"}{r.loteCodigo ? ` · Lote ${r.loteCodigo}` : ""}</Text>
           </div>
         </Space>
       )
@@ -299,7 +312,17 @@ export default function PageSecado() {
 
   const fields = [
     { label: "Secadora Disponible", value: secadoraId, setter: setSecadoraId, type: "select", options: secadoras, required: true },
-    { label: "Tipo de Café a Procesar", value: productoId, setter: setProductoId, type: "select", options: productos, required: true },
+    { label: "Tipo de Café a Procesar", value: productoId, setter: (v) => { setProductoId(v); setLote(null); }, type: "select", options: productos, required: true },
+    ...(obligatorioLote ? [{
+      label: "Lote a secar",
+      value: lote,
+      setter: (v) => { setLote(v); if (v?.data?.humedad != null) setHumedadInicial(v.data.humedad); },
+      type: "select",
+      required: true,
+      options: lotes
+        .filter((l) => l.productoID === Number(productoId?.value ?? productoId))
+        .map((l) => ({ value: l.loteID, label: `${l.codigo} · ${l.variedad} · ${l.calidad} · ${l.saldoQQ} QQ`, data: l })),
+    }] : []),
     {
       label: "Cantidad (QQ Oro)",
       value: cantidadEntradaQQ,

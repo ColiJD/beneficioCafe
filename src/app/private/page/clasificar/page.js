@@ -4,6 +4,7 @@ import { Table, Button, Modal, Input, InputNumber, Select, Tag, Tabs, message } 
 import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
 import usePermisos from "@/components/usePermisos";
+import { fetchCache } from "@/lib/consultas";
 import { puedeEnModulo } from "@/lib/modulos";
 
 const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
@@ -14,6 +15,7 @@ export default function ClasificarPage() {
   const acc = usePermisos();
   const [datos, setDatos] = useState({ pendientes: [], lotes: [] });
   const [cat, setCat] = useState({ variedad: [], calidad: [], finca: [] });
+  const [clientes, setClientes] = useState([]); // para elegir el proveedor cuando el ingreso no trae uno (saldo anterior)
   const [form, setForm] = useState(null); // ingreso elegido + campos de la ficha
   const [guardando, setGuardando] = useState(false);
   const [msg, ctx] = message.useMessage();
@@ -26,7 +28,10 @@ export default function ClasificarPage() {
     const [variedad, calidad, finca] = await Promise.all(["variedad", "calidad", "finca"].map((t) => fetch(`/api/catalogos/${t}`).then((r) => (r.ok ? r.json() : []))));
     setCat({ variedad, calidad, finca });
   };
-  useEffect(() => { cargar(); cargarCatalogos(); }, []);
+  useEffect(() => {
+    cargar(); cargarCatalogos();
+    fetchCache("/api/clientes").then((r) => r.ok && r.json()).then((c) => Array.isArray(c) && setClientes(c));
+  }, []);
 
   const opciones = (t, id) => cat[t].filter((x) => x.activo).map((x) => ({ value: x[id], label: x.nombre }));
   // Si el ingreso trae proveedor, primero se ofrecen sus fincas (las demás siguen disponibles).
@@ -62,6 +67,7 @@ export default function ClasificarPage() {
     { title: "Lote", dataIndex: "codigo", render: (c, l) => <>{c} {l.origen === "SALDO_ANTERIOR" && <Tag>Saldo anterior</Tag>}</> },
     { title: "Fecha", dataIndex: "fecha", render: dia },
     { title: "Producto", dataIndex: "producto" },
+    { title: "Proveedor", render: (_, l) => proveedor(l) },
     { title: "Variedad", dataIndex: "variedad", render: (v) => v ?? "—" },
     { title: "Calidad", dataIndex: "calidad", render: (v) => v ?? "—" },
     { title: "Finca", dataIndex: "finca", render: (v) => v ?? "—" },
@@ -81,7 +87,15 @@ export default function ClasificarPage() {
       <Modal open={!!form} title={form ? `Clasificar · ${form.producto} · ${form.referenciaTipo}` : ""} okText="Crear lote" cancelText="Cancelar" confirmLoading={guardando} onOk={guardar} onCancel={() => setForm(null)}>
         {form && (
           <>
-            <p>Proveedor: <b>{proveedor(form)}</b> · Fecha: <b>{dia(form.fecha)}</b></p>
+            <p>Fecha: <b>{dia(form.fecha)}</b>{proveedor(form) !== "—" && <> · Proveedor: <b>{proveedor(form)}</b></>}</p>
+            {proveedor(form) === "—" && (
+              <>
+                <p>Proveedor (opcional)</p>
+                <Select allowClear showSearch optionFilterProp="label" placeholder="Productor o proveedor del café" style={{ width: "100%" }} value={form.clienteID}
+                  options={clientes.map((c) => ({ value: c.clienteID, label: `${c.clienteNombre ?? ""} ${c.clienteApellido ?? ""}`.trim() }))}
+                  onChange={(v) => setForm({ ...form, clienteID: v ?? null })} />
+              </>
+            )}
             <p>Cantidad a clasificar en este lote (QQ), máximo {qq(form.pendienteQQ)}</p>
             <InputNumber min={0.01} max={form.pendienteQQ} step={0.5} style={{ width: "100%" }} value={form.cantidadQQ} onChange={(v) => setForm({ ...form, cantidadQQ: v })} />
             <p style={{ marginTop: 12 }}>Variedad</p>
