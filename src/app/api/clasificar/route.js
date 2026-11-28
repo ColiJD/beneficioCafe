@@ -11,7 +11,7 @@ const PENDIENTES = `
          c.clienteID, c.compradorID,
          TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente,
          co.compradorNombre AS comprador,
-         COALESCE((SELECT SUM(l.cantidadQQ) FROM lote l WHERE l.referenciaTipo = 'MOVIMIENTO' AND l.referenciaID = m.movimientoID AND l.origen <> 'SALDO_ANTERIOR'), 0) AS clasificadoQQ
+         COALESCE((SELECT SUM(l.cantidadQQ) FROM lote l WHERE l.referenciaTipo = 'MOVIMIENTO' AND l.referenciaID = m.movimientoID AND l.origen <> 'SALDO_ANTERIOR' AND l.estado <> 'Anulado'), 0) AS clasificadoQQ
   FROM movimientoinventario m
   JOIN inventariocliente ic ON ic.inventarioClienteID = m.inventarioClienteID
   JOIN producto p ON p.productID = ic.productoID
@@ -41,7 +41,7 @@ export async function GET(req) {
       cliente: "", comprador: null, clienteID: null, compradorID: null, cantidadQQ: Number(l.cantidadQQ), pendienteQQ: Number(l.saldoQQ),
     })));
     const lotes = await prisma.$queryRaw`
-      SELECT l.loteID, l.codigo, l.fecha, l.origen, l.cantidadQQ, l.saldoQQ, l.humedad, p.productName AS producto,
+      SELECT l.loteID, l.codigo, l.fecha, l.origen, l.estado, l.variedadID, l.calidadID, l.fincaID, l.clienteID, l.observaciones, l.cantidadQQ, l.saldoQQ, l.humedad, p.productName AS producto,
              v.nombre AS variedad, q.nombre AS calidad, f.nombre AS finca,
              TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente, co.compradorNombre AS comprador
       FROM lote l JOIN producto p ON p.productID = l.productoID

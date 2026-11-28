@@ -86,7 +86,6 @@ const NO_APLICA = {
   "servicio-secado": ["eliminar"], // se anula (editar), no se elimina
   "reg-servicio-pagado": ["crear", "editar", "eliminar"], "reg-servicio-vendido": ["crear", "editar", "eliminar"], "reg-servicio-anulado": ["crear", "editar", "eliminar"], // solo ver
   "tarifa-secado": ["crear", "eliminar"], // solo ver y cambiar la tarifa
-  clasificar: ["editar", "eliminar"], // se clasifica (crear); no se edita ni se elimina
   catalogos: ["eliminar"], // los valores se desactivan (editar), no se eliminan
 };
 export const aplica = (modulo, accion) => !(NO_APLICA[modulo] || []).includes(accion);

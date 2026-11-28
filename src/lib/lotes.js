@@ -41,6 +41,13 @@ export function validarFicha(b) {
   };
 }
 
+/** Valida la edición de un lote: mismos campos de la ficha, sin ingreso ni cantidad. */
+export function validarEdicion(b) {
+  // shortcut: reutiliza validarFicha con un ingreso y cantidad de relleno; separar si la ficha crece.
+  const { variedadID, calidadID, fincaID, humedad, clienteID, observaciones } = validarFicha({ ...b, movimientoID: 1, cantidadQQ: 1 });
+  return { variedadID, calidadID, fincaID, humedad, clienteID, observaciones };
+}
+
 /** ¿La empresa usa trazabilidad por lote? Con ella encendida, secar exige un lote clasificado. */
 export async function trazabilidadActiva() {
   return opcionActiva((await getEmpresa()).funciones, OPCION_TRAZABILIDAD);
