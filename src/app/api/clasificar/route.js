@@ -1,0 +1,95 @@
+import prisma from "@/lib/prisma";
+import { checkRole } from "@/lib/checkRole";
+import { ErrorNegocio, TX_ESPERA, redondear, respuestaError } from "@/lib/inventarioMov";
+import { siguienteCodigo, validarFicha } from "@/lib/lotes";
+
+// Ingresos al inventario (Entrada) posteriores al corte del saldo anterior, con lo que falta por clasificar.
+// Una compra directa trae su proveedor; el resto se completa en la ficha.
+const PENDIENTES = `
+  SELECT m.movimientoID, m.fecha, m.referenciaTipo, m.cantidadQQ, m.cantidadSacos, ic.productoID, p.productName AS producto,
+         c.clienteID, c.compradorID,
+         TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente,
+         co.compradorNombre AS comprador,
+         COALESCE((SELECT SUM(l.cantidadQQ) FROM lote l WHERE l.referenciaTipo = 'MOVIMIENTO' AND l.referenciaID = m.movimientoID AND l.origen <> 'SALDO_ANTERIOR'), 0) AS clasificadoQQ
+  FROM movimientoinventario m
+  JOIN inventariocliente ic ON ic.inventarioClienteID = m.inventarioClienteID
+  JOIN producto p ON p.productID = ic.productoID
+  LEFT JOIN compra c ON m.referenciaTipo LIKE 'Compra directa%' AND c.compraId = m.referenciaID
+  LEFT JOIN cliente cl ON cl.clienteID = c.clienteID
+  LEFT JOIN compradores co ON co.compradorId = c.compradorID
+  WHERE m.tipoMovimiento = 'Entrada'
+    AND m.movimientoID > (SELECT COALESCE(MAX(referenciaID), 0) FROM lote WHERE origen = 'SALDO_ANTERIOR')`;
+
+export async function GET(req) {
+  const s = await checkRole(req);
+  if (s instanceof Response) return s;
+  try {
+    const filas = await prisma.$queryRawUnsafe(`${PENDIENTES} ORDER BY m.movimientoID DESC`);
+    const pendientes = filas
+      .map((f) => ({ ...f, cantidadQQ: Number(f.cantidadQQ), cantidadSacos: Number(f.cantidadSacos), clasificadoQQ: Number(f.clasificadoQQ) }))
+      .map((f) => ({ ...f, pendienteQQ: redondear(f.cantidadQQ - f.clasificadoQQ) }))
+      .filter((f) => f.pendienteQQ > 0);
+    const saldos = await prisma.$queryRaw`
+      SELECT l.loteID AS loteOrigenID, l.fecha, l.codigo, l.productoID, p.productName AS producto, l.cantidadQQ, l.saldoQQ
+      FROM lote l JOIN producto p ON p.productID = l.productoID
+      WHERE l.origen = 'SALDO_ANTERIOR' AND l.saldoQQ > 0 ORDER BY l.loteID`;
+    pendientes.push(...saldos.map((l) => ({
+      loteOrigenID: l.loteOrigenID, fecha: l.fecha, referenciaTipo: `Saldo anterior ${l.codigo}`, productoID: l.productoID, producto: l.producto,
+      cliente: "", comprador: null, clienteID: null, compradorID: null, cantidadQQ: Number(l.cantidadQQ), pendienteQQ: Number(l.saldoQQ),
+    })));
+    const lotes = await prisma.$queryRaw`
+      SELECT l.loteID, l.codigo, l.fecha, l.origen, l.cantidadQQ, l.saldoQQ, l.humedad, p.productName AS producto,
+             v.nombre AS variedad, q.nombre AS calidad, f.nombre AS finca
+      FROM lote l JOIN producto p ON p.productID = l.productoID
+      LEFT JOIN variedad v ON v.variedadID = l.variedadID LEFT JOIN calidad q ON q.calidadID = l.calidadID LEFT JOIN finca f ON f.fincaID = l.fincaID
+      ORDER BY l.loteID DESC LIMIT 200`;
+    return Response.json({ pendientes, lotes: lotes.map((l) => ({ ...l, cantidadQQ: Number(l.cantidadQQ), saldoQQ: Number(l.saldoQQ), humedad: l.humedad == null ? null : Number(l.humedad) })) });
+  } catch (e) {
+    return respuestaError(e, "Error al obtener los ingresos por clasificar");
+  }
+}
+
+export async function POST(req) {
+  const s = await checkRole(req);
+  if (s instanceof Response) return s;
+  try {
+    const f = validarFicha(await req.json().catch(() => ({})));
+    const lote = await prisma.$transaction(async (tx) => {
+      const [cosecha] = await tx.$queryRaw`SELECT cosechaID, nombre FROM cosecha WHERE estado = 'Abierta' ORDER BY cosechaID DESC LIMIT 1 FOR UPDATE`;
+      if (!cosecha) throw new ErrorNegocio("No hay una cosecha abierta");
+      let origen; // { productoID, fecha, clienteID, compradorID, sacos, ref }
+      if (f.loteOrigenID) {
+        await tx.$queryRaw`SELECT loteID FROM lote WHERE loteID = ${f.loteOrigenID} FOR UPDATE`;
+        const sa = await tx.lote.findUnique({ where: { loteID: f.loteOrigenID } });
+        if (!sa || sa.origen !== "SALDO_ANTERIOR") throw new ErrorNegocio("Ese saldo no existe o no se puede clasificar", 404);
+        const saldo = Number(sa.saldoQQ);
+        if (f.cantidadQQ > saldo) throw new ErrorNegocio(`Solo quedan ${saldo.toFixed(2)} QQ por clasificar en este saldo`);
+        const sacos = Number(sa.cantidadQQ) > 0 ? redondear((Number(sa.cantidadSacos) * f.cantidadQQ) / Number(sa.cantidadQQ)) : 0;
+        const restante = redondear(saldo - f.cantidadQQ);
+        await tx.lote.update({ where: { loteID: sa.loteID }, data: { saldoQQ: restante, estado: restante > 0 ? sa.estado : "Agotado" } });
+        origen = { productoID: sa.productoID, fecha: new Date(), clienteID: null, compradorID: null, sacos, tipo: "LOTE", ref: sa.loteID, loteOrigenID: sa.loteID };
+      } else {
+        await tx.$queryRaw`SELECT movimientoID FROM movimientoinventario WHERE movimientoID = ${f.movimientoID} FOR UPDATE`;
+        const [m] = await tx.$queryRawUnsafe(`${PENDIENTES} AND m.movimientoID = ${f.movimientoID}`);
+        if (!m) throw new ErrorNegocio("Ese ingreso no existe o no se puede clasificar", 404);
+        const pendiente = redondear(Number(m.cantidadQQ) - Number(m.clasificadoQQ));
+        if (f.cantidadQQ > pendiente) throw new ErrorNegocio(`Solo quedan ${pendiente.toFixed(2)} QQ por clasificar en este ingreso`);
+        const sacos = Number(m.cantidadQQ) > 0 ? redondear((Number(m.cantidadSacos) * f.cantidadQQ) / Number(m.cantidadQQ)) : 0;
+        origen = { productoID: m.productoID, fecha: m.fecha, clienteID: m.clienteID, compradorID: m.compradorID, sacos, tipo: "MOVIMIENTO", ref: f.movimientoID, loteOrigenID: null };
+      }
+      const codigo = await siguienteCodigo(tx, cosecha);
+      return tx.lote.create({
+        data: {
+          codigo, productoID: origen.productoID, cosechaID: cosecha.cosechaID, fecha: origen.fecha,
+          cantidadQQ: f.cantidadQQ, cantidadSacos: origen.sacos, saldoQQ: f.cantidadQQ,
+          variedadID: f.variedadID, calidadID: f.calidadID, fincaID: f.fincaID, clienteID: origen.clienteID, compradorID: origen.compradorID,
+          humedad: f.humedad, origen: "CLASIFICACION", referenciaTipo: origen.tipo, referenciaID: origen.ref, loteOrigenID: origen.loteOrigenID,
+          observaciones: f.observaciones, usuarioId: Number(s.user.id) || null,
+        },
+      });
+    }, TX_ESPERA);
+    return Response.json(lote, { status: 201 });
+  } catch (e) {
+    return respuestaError(e, "Error al clasificar el café");
+  }
+}

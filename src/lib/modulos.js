@@ -22,6 +22,7 @@ export const GRUPOS = [
     ["inventario", "Inventario"], ["inventario-inicial", "Inventario inicial (cargar existencia sin compra)"],
     ["transferencias", "Conversión / transferencia de café"],
     ["secado", "Control de secado"], ["secadoras", "Secadoras"],
+    ["clasificar", "Clasificar café en lotes (trazabilidad)"], ["catalogos", "Catálogos de trazabilidad (variedad, calidad y finca)"],
     ["servicio-secado", "Servicio de secado (recibir, cobrar y ver los activos)"],
     ["reg-servicio-pagado", "Servicios de secado pagados (ver)"], ["reg-servicio-vendido", "Servicios de secado con compra (ver)"],
     ["reg-servicio-anulado", "Servicios de secado anulados (ver)"], ["tarifa-secado", "Tarifa del servicio de secado"] ] },
@@ -59,6 +60,8 @@ export const DEPENDENCIAS = {
   transferencias: ["productos"],
   "inventario-inicial": ["productos"],
   secado: ["productos", "secadoras"],
+  clasificar: ["catalogos", "productos", "clientes", "compradores"],
+  catalogos: ["clientes", "compradores"],
   "servicio-secado": ["clientes", "productos", "secadoras"],
   "reg-servicio-pagado": ["clientes", "productos", "secadoras"], "reg-servicio-vendido": ["clientes", "productos", "secadoras"],
   "reg-servicio-anulado": ["clientes", "productos", "secadoras"],
@@ -83,6 +86,8 @@ const NO_APLICA = {
   "servicio-secado": ["eliminar"], // se anula (editar), no se elimina
   "reg-servicio-pagado": ["crear", "editar", "eliminar"], "reg-servicio-vendido": ["crear", "editar", "eliminar"], "reg-servicio-anulado": ["crear", "editar", "eliminar"], // solo ver
   "tarifa-secado": ["crear", "eliminar"], // solo ver y cambiar la tarifa
+  clasificar: ["editar", "eliminar"], // se clasifica (crear); no se edita ni se elimina
+  catalogos: ["eliminar"], // los valores se desactivan (editar), no se eliminan
 };
 export const aplica = (modulo, accion) => !(NO_APLICA[modulo] || []).includes(accion);
 
@@ -105,6 +110,8 @@ const RUTAS = [
   ["/private/page/inventario/transferir", "transferencias"],
   ["/private/page/inventario", "inventario"],
   ["/private/page/secadora", "secadoras"],
+  ["/private/page/clasificar", "clasificar"],
+  ["/private/page/catalogos", "catalogos"],
   // Central de registros: solo si puede ver alguno de los registros que lista
   ["/private/page/registros", ["reg-compras", "reg-ventas", "reg-depositos", "reg-liqDepositos", "reg-contratos",
     "reg-entregaContratos", "reg-salidas", "reg-liqSalidas", "reg-contratoSalida", "reg-entregaContratoSalida",

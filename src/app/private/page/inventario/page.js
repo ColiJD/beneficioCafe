@@ -4,20 +4,24 @@ import { useEffect, useState, useMemo } from "react";
 import {
   Table, Row, Col, message, Button, Divider,
   Card, Typography, Statistic, Space, Tag,
-  Input, Grid, Avatar, Tooltip, Modal, Form, Select, InputNumber, Popconfirm
+  Input, Grid, Avatar, Tooltip, Modal, Form, Select, InputNumber, Popconfirm, Dropdown
 } from "antd";
 import {
   EditOutlined, DeleteOutlined, UnorderedListOutlined,
   CalendarOutlined, SearchOutlined, ReloadOutlined,
   PlusOutlined, AppstoreOutlined, ShoppingCartOutlined,
   ArrowRightOutlined, HistoryOutlined, DropboxOutlined,
-  FilePdfOutlined
+  FilePdfOutlined, DownOutlined, ApartmentOutlined, TagsOutlined
 } from "@ant-design/icons";
 import { useRouter } from "next/navigation";
 import useClientAndDesktop from "@/hook/useClientAndDesktop";
 import ProtectedPage from "@/components/ProtectedPage";
 import ProtectedButton from "@/components/ProtectedButton";
 import TarjetaMobile from "@/components/TarjetaMobile";
+import usePermisos from "@/components/usePermisos";
+import useEmpresa from "@/components/useEmpresa";
+import { puedeEnModulo } from "@/lib/modulos";
+import { OPCION_TRAZABILIDAD } from "@/lib/empresa-cliente";
 
 const { Title, Text } = Typography;
 const { useBreakpoint } = Grid;
@@ -27,6 +31,10 @@ export default function InventarioActualPage() {
   const { mounted, isDesktop } = useClientAndDesktop();
   const [messageApi, contextHolder] = message.useMessage();
   const router = useRouter();
+  const acc = usePermisos();
+  const { tieneOpcion } = useEmpresa();
+  const trazabilidad = tieneOpcion(OPCION_TRAZABILIDAD);
+  const puede = (modulo, accion = "ver") => puedeEnModulo(acc, modulo, accion);
 
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -329,24 +337,39 @@ export default function InventarioActualPage() {
               <Title level={2} style={{ margin: 0, fontWeight: 900, color: "#33200F" }}>
                 <AppstoreOutlined style={{ marginRight: "8px" }} /> Inventario General
               </Title>
-              <Space>
-                <Button icon={<FilePdfOutlined />} onClick={handleExport} disabled={loading}>EXPORTAR INFO</Button>
-                <Button icon={<ReloadOutlined />} onClick={cargarDatos} loading={loading}>ACTUALIZAR</Button>
-                <ProtectedButton accion="crear" modulo="inventario-inicial">
-                  <Button icon={<PlusOutlined />} onClick={() => abrirInicial()}>INVENTARIO INICIAL</Button>
-                </ProtectedButton>
-                <ProtectedButton accion="ver" modulo="inventario-inicial">
-                  <Button icon={<UnorderedListOutlined />} onClick={abrirLista}>CARGAS INICIALES</Button>
-                </ProtectedButton>
-                <Button 
-                  type="primary" 
-                  icon={<HistoryOutlined />} 
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                <Space.Compact>
+                  <Tooltip title="Exportar el inventario a PDF"><Button icon={<FilePdfOutlined />} onClick={handleExport} disabled={loading}>Exportar</Button></Tooltip>
+                  <Tooltip title="Volver a leer el inventario"><Button icon={<ReloadOutlined />} onClick={cargarDatos} loading={loading}>Actualizar</Button></Tooltip>
+                </Space.Compact>
+                {(puede("inventario-inicial", "crear") || puede("inventario-inicial")) && (
+                  <Dropdown trigger={["click"]} menu={{ items: [
+                    puede("inventario-inicial", "crear") && { key: "nueva", icon: <PlusOutlined />, label: "Registrar carga inicial", onClick: () => abrirInicial() },
+                    puede("inventario-inicial") && { key: "lista", icon: <UnorderedListOutlined />, label: "Ver cargas iniciales", onClick: abrirLista },
+                  ].filter(Boolean) }}>
+                    <Button>Inventario inicial <DownOutlined /></Button>
+                  </Dropdown>
+                )}
+                {trazabilidad && (puede("clasificar") || puede("catalogos")) && (
+                  <Space.Compact>
+                    {puede("clasificar") && (
+                      <Button icon={<ApartmentOutlined />} onClick={() => router.push("/private/page/clasificar")}
+                        style={{ background: "#2E7D4F", borderColor: "#2E7D4F", color: "#fff" }}>Clasificar café</Button>
+                    )}
+                    {puede("catalogos") && (
+                      <Button icon={<TagsOutlined />} onClick={() => router.push("/private/page/catalogos")}>Catálogos</Button>
+                    )}
+                  </Space.Compact>
+                )}
+                <Button
+                  type="primary"
+                  icon={<HistoryOutlined />}
                   onClick={() => router.push("/private/page/inventario/transferir")}
                   style={{ background: "#8A4B1F" }}
                 >
-                  TRANSFERENCIAS
+                  Transferencias
                 </Button>
-              </Space>
+              </div>
             </div>
           </Col>
 

@@ -659,3 +659,66 @@ model servicio_secado {
   @@index([clienteID], map: "servicio_secado_cliente")
   @@index([estado], map: "servicio_secado_estado")
 }
+
+// Trazabilidad por lote (ver prisma/trazabilidad.sql). Producto, cosecha, cliente y comprador van como ids sin relación en Prisma.
+model variedad {
+  variedadID Int      @id @default(autoincrement())
+  nombre     String   @unique(map: "variedad_nombre") @db.VarChar(80)
+  activo     Boolean  @default(true)
+  lotes      lote[]
+}
+
+model calidad {
+  calidadID Int      @id @default(autoincrement())
+  nombre    String   @unique(map: "calidad_nombre") @db.VarChar(80)
+  activo    Boolean  @default(true)
+  lotes     lote[]
+}
+
+model finca {
+  fincaID      Int     @id @default(autoincrement())
+  nombre       String  @db.VarChar(120)
+  clienteID    Int?
+  compradorID  Int?
+  municipio    String? @db.VarChar(80)
+  departamento String? @db.VarChar(80)
+  activo       Boolean @default(true)
+  lotes        lote[]
+
+  @@index([clienteID], map: "finca_cliente")
+  @@index([compradorID], map: "finca_comprador")
+}
+
+model lote {
+  loteID         Int       @id @default(autoincrement())
+  codigo         String    @unique(map: "lote_codigo") @db.VarChar(40)
+  productoID     Int
+  cosechaID      Int
+  fecha          DateTime  @db.Date
+  cantidadQQ     Decimal   @db.Decimal(15, 2)
+  cantidadSacos  Decimal   @default(0.00) @db.Decimal(15, 2)
+  saldoQQ        Decimal   @db.Decimal(15, 2)
+  variedadID     Int?
+  calidadID      Int?
+  fincaID        Int?
+  clienteID      Int?
+  compradorID    Int?
+  humedad        Decimal?  @db.Decimal(5, 2)
+  origen         String    @db.VarChar(20)
+  referenciaTipo String?   @db.VarChar(50)
+  referenciaID   Int?
+  estado         String    @default("Disponible") @db.VarChar(20)
+  loteOrigenID   Int?
+  observaciones  String?   @db.VarChar(200)
+  usuarioId      Int?
+  creadoEn       DateTime  @default(now()) @db.DateTime(0)
+  variedad       variedad? @relation(fields: [variedadID], references: [variedadID], onDelete: NoAction, onUpdate: NoAction, map: "lote_variedad_fk")
+  calidad        calidad?  @relation(fields: [calidadID], references: [calidadID], onDelete: NoAction, onUpdate: NoAction, map: "lote_calidad_fk")
+  finca          finca?    @relation(fields: [fincaID], references: [fincaID], onDelete: NoAction, onUpdate: NoAction, map: "lote_finca_fk")
+  loteOrigen     lote?     @relation("LoteDerivado", fields: [loteOrigenID], references: [loteID], onDelete: NoAction, onUpdate: NoAction, map: "lote_origen_fk")
+  derivados      lote[]    @relation("LoteDerivado")
+
+  @@index([productoID], map: "lote_producto")
+  @@index([cosechaID], map: "lote_cosecha")
+  @@index([referenciaTipo, referenciaID], map: "lote_referencia")
+}
