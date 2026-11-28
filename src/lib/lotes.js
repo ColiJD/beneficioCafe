@@ -1,4 +1,5 @@
 import { ErrorNegocio, redondear } from "@/lib/inventarioMov";
+import prisma from "@/lib/prisma";
 import { getEmpresa } from "@/lib/empresa";
 import { OPCION_TRAZABILIDAD, opcionActiva } from "@/lib/empresa-cliente";
 
@@ -98,4 +99,54 @@ export async function anularLoteSeco(tx, loteSalidaID) {
   const l = await lotear(tx, loteSalidaID);
   if (Number(l.saldoQQ) !== Number(l.cantidadQQ)) throw new ErrorNegocio(`El café seco del lote ${l.codigo} ya se usó: no se puede anular el secado`);
   await tx.lote.update({ where: { loteID: l.loteID }, data: { saldoQQ: 0, estado: "Anulado" } });
+}
+
+/** Lotes que pueden salir en una venta o entrega: clasificados, con saldo y del producto pedido. */
+export async function lotesDisponibles(productoID) {
+  const obligatorio = await trazabilidadActiva();
+  if (!obligatorio || !(Number(productoID) > 0)) return { obligatorio, lotes: [] };
+  const lotes = await prisma.$queryRaw`
+    SELECT l.loteID, l.codigo, l.productoID, l.saldoQQ, v.nombre AS variedad, q.nombre AS calidad, f.nombre AS finca
+    FROM lote l
+    LEFT JOIN variedad v ON v.variedadID = l.variedadID LEFT JOIN calidad q ON q.calidadID = l.calidadID LEFT JOIN finca f ON f.fincaID = l.fincaID
+    WHERE l.productoID = ${Number(productoID)} AND l.saldoQQ > 0 AND l.estado = 'Disponible' AND l.calidadID IS NOT NULL AND l.origen <> 'SALDO_ANTERIOR'
+    ORDER BY l.loteID`;
+  return { obligatorio, lotes: lotes.map((l) => ({ ...l, saldoQQ: Number(l.saldoQQ) })) };
+}
+
+/** Descuenta de los lotes lo que sale en una venta/entrega y lo deja registrado. `lotes` = [{loteID, cantidadQQ}] y debe sumar la cantidad. */
+export async function descontarLotes(tx, lotes, productoID, cantidadQQ, tipo, referenciaID) {
+  const porLote = new Map();
+  for (const x of Array.isArray(lotes) ? lotes : []) {
+    const q = redondear(x?.cantidadQQ);
+    if (!Number.isInteger(Number(x?.loteID)) || !(q > 0)) throw new ErrorNegocio("Revise los lotes: cada uno necesita lote y cantidad mayor a cero");
+    porLote.set(Number(x.loteID), redondear((porLote.get(Number(x.loteID)) ?? 0) + q));
+  }
+  if (!porLote.size) throw new ErrorNegocio("Seleccione el lote de donde sale el café");
+  const suma = redondear([...porLote.values()].reduce((a, b) => a + b, 0));
+  if (Math.abs(suma - redondear(cantidadQQ)) > 0.01) throw new ErrorNegocio(`Los lotes suman ${suma.toFixed(2)} QQ y la salida es de ${redondear(cantidadQQ).toFixed(2)} QQ`);
+  // En orden de id: dos salidas simultáneas bloquean los lotes en el mismo orden y no se traban entre sí.
+  for (const [loteID, q] of [...porLote].sort((a, b) => a[0] - b[0])) {
+    const l = await lotear(tx, loteID);
+    if (l.origen === "SALDO_ANTERIOR" || !l.calidadID) throw new ErrorNegocio(`El lote ${l.codigo} no está clasificado: clasifíquelo antes de usarlo`);
+    if (l.estado === "Anulado") throw new ErrorNegocio(`El lote ${l.codigo} está anulado`);
+    if (l.productoID !== Number(productoID)) throw new ErrorNegocio(`El lote ${l.codigo} es de otro tipo de café`);
+    await moverLote(tx, loteID, -q);
+    await tx.$executeRaw`INSERT INTO lotemovimiento (loteID, referenciaTipo, referenciaID, cantidadQQ) VALUES (${loteID}, ${tipo}, ${Number(referenciaID)}, ${q})`;
+  }
+}
+
+/** Devuelve a sus lotes lo que consumió una venta/entrega que se anula. Sin registros (operación anterior a los lotes) no hace nada. */
+export async function devolverLotes(tx, tipo, referenciaID) {
+  const filas = await tx.$queryRaw`SELECT loteMovID, loteID, cantidadQQ FROM lotemovimiento WHERE referenciaTipo = ${tipo} AND referenciaID = ${Number(referenciaID)} AND revertido = 0 ORDER BY loteID FOR UPDATE`;
+  for (const f of filas) {
+    await moverLote(tx, f.loteID, Number(f.cantidadQQ));
+    await tx.$executeRaw`UPDATE lotemovimiento SET revertido = 1 WHERE loteMovID = ${f.loteMovID}`;
+  }
+}
+
+/** ¿La venta/entrega salió de lotes? Entonces no se cambia su cantidad ni su café: se anula y se registra otra. */
+export async function tieneLotes(tx, tipo, referenciaID) {
+  const [{ n }] = await tx.$queryRaw`SELECT COUNT(*) n FROM lotemovimiento WHERE referenciaTipo = ${tipo} AND referenciaID = ${Number(referenciaID)} AND revertido = 0`;
+  return Number(n) > 0;
 }

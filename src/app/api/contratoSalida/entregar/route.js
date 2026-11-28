@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, bloquearContrato, moverInventario, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { descontarLotes, trazabilidadActiva } from "@/lib/lotes";
 
 export async function POST(request) {
   // 🔹 Verificar rol usando el request correcto
@@ -22,7 +23,9 @@ export async function POST(request) {
       precioQQ,
       totalSacos,
       descripcion,
+      lotes,
     } = await request.json();
+    const conLote = await trazabilidadActiva();
 
     // 1️⃣ Obtener contrato
     const contrato = await prisma.contratoSalida.findUnique({
@@ -99,6 +102,9 @@ export async function POST(request) {
           observaciones: descripcion || null,
         },
       });
+
+      // Con trazabilidad, el café sale de lotes clasificados
+      if (conLote) await descontarLotes(tx, lotes, contrato.contratoTipoCafe || tipoCafe, Number(cantidadQQ), "ENTREGA", detalleEntrega.detalleID);
 
       const nuevoTotalEntregado = totalEntregado + Number(cantidadQQ);
       let estadoContrato = "Pendiente";

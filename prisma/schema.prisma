@@ -724,3 +724,17 @@ model lote {
   @@index([cosechaID], map: "lote_cosecha")
   @@index([referenciaTipo, referenciaID], map: "lote_referencia")
 }
+
+// Qué lotes consumió cada venta o entrega (referenciaTipo VENTA | ENTREGA); al anularla se devuelven y se marca revertido.
+model lotemovimiento {
+  loteMovID      Int      @id @default(autoincrement())
+  loteID         Int
+  referenciaTipo String   @db.VarChar(20)
+  referenciaID   Int
+  cantidadQQ     Decimal  @db.Decimal(15, 2)
+  revertido      Boolean  @default(false)
+  creadoEn       DateTime @default(now())
+
+  @@index([referenciaTipo, referenciaID], map: "lotemov_referencia")
+  @@index([loteID], map: "lotemov_lote")
+}

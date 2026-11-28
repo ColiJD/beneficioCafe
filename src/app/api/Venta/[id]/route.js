@@ -6,8 +6,10 @@ import {
   esAnulado,
   moverInventario,
   movimientoOriginal,
+  redondear,
   respuestaError,
 } from "@/lib/inventarioMov";
+import { tieneLotes } from "@/lib/lotes";
 
 export async function PUT(request, { params }) {
   const sessionOrResponse = await checkRole(request, [
@@ -55,6 +57,9 @@ export async function PUT(request, { params }) {
       const cantidadSacosNueva = Number.isNaN(sacosNuevo) ? sacosAnterior : sacosNuevo;
       const productoNuevo = Number(compraTipoCafe);
       const productoAnterior = Number(ventaExistente.compraTipoCafe);
+      if ((await tieneLotes(tx, "VENTA", ventaId)) && (productoNuevo !== productoAnterior || redondear(cantidadQQNueva) !== redondear(qqAnterior))) {
+        throw new ErrorNegocio("Esta venta salió de lotes: no se puede cambiar la cantidad ni el café. Anúlela y regístrela de nuevo.");
+      }
 
       const ventaActualizada = await tx.compra.update({
         where: { compraId: ventaId },

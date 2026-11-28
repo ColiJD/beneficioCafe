@@ -10,9 +10,11 @@ import {
   esAnulado,
   moverInventario,
   movimientoOriginal,
+  redondear,
   respuestaError,
   TX_ESPERA,
 } from "@/lib/inventarioMov";
+import { devolverLotes, tieneLotes } from "@/lib/lotes";
 
 const refs = (id) => [`Compra directa #${id}`, `Venta directa #${id}`];
 
@@ -47,6 +49,8 @@ export async function DELETE(req, { params }) {
       await tx.compra.update({ where: { compraId }, data: { compraMovimiento: "Anulado" } });
       // si la compra abonó a una deuda, esos movimientos (enlazados por compraId) se anulan con ella y la deuda vuelve a subir
       await anularAbonos(tx, compraId);
+      // una venta con lotes los recupera al anularse
+      if (!entrada) await devolverLotes(tx, "VENTA", compraId);
       return entrada;
     });
 
@@ -137,6 +141,9 @@ export async function PUT(request, { params }) {
       const signo = compraExistente.compraMovimiento === "Salida" ? -1 : 1; // Entrada suma, Salida resta
       const productoNuevo = Number(compraTipoCafe);
       const productoAnterior = Number(compraExistente.compraTipoCafe);
+      if (signo === -1 && (await tieneLotes(tx, "VENTA", compraId)) && (productoNuevo !== productoAnterior || redondear(cantidadQQNueva) !== redondear(qqAnterior))) {
+        throw new ErrorNegocio("Esta venta salió de lotes: no se puede cambiar la cantidad ni el café. Anúlela y regístrela de nuevo.");
+      }
 
       const compraActualizada = await tx.compra.update({
         where: { compraId },

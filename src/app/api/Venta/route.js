@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { Prisma } from "@prisma/client";
 import { moverInventario, respuestaError } from "@/lib/inventarioMov";
+import { descontarLotes, trazabilidadActiva } from "@/lib/lotes";
 export async function POST(request) {
   // 1️⃣ Verificar roles
   const sessionOrResponse = await checkRole(request, [
@@ -24,6 +25,7 @@ export async function POST(request) {
       compraTotal,
       compraDescripcion,
       compraMovimiento,
+      lotes,
     } = body;
 
     // 3️⃣ Validar campos obligatorios y convertir a números
@@ -60,6 +62,8 @@ export async function POST(request) {
       );
     }
 
+    const conLote = await trazabilidadActiva();
+
     // 5️⃣ Ejecutar todo dentro de una transacción
     const resultado = await prisma.$transaction(async (tx) => {
       // 5a️⃣ Registrar la venta
@@ -77,6 +81,9 @@ export async function POST(request) {
           compraMovimiento: compraMovimiento || "",
         },
       });
+
+      // Con trazabilidad, el café sale de lotes clasificados
+      if (conLote) await descontarLotes(tx, lotes, compraTipoCafe, cantidadQQ, "VENTA", registro.compraId);
 
       // 5b️⃣ Descontar del inventario solo si sigue alcanzando (otra venta pudo entrar en paralelo)
       await moverInventario(tx, compraTipoCafe, -cantidadQQ);

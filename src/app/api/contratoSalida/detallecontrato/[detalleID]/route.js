@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
+import { devolverLotes, tieneLotes } from "@/lib/lotes";
 import { ErrorNegocio, bloquearContrato, esAnulado, noAnulado, moverInventario, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 export async function DELETE(req, { params }) {
@@ -51,6 +52,8 @@ export async function DELETE(req, { params }) {
           cantidadSacos: 0,
         },
       });
+
+      await devolverLotes(tx, "ENTREGA", detalleID);
 
       // Registrar Movimiento de Reversión
       await tx.movimientoinventario.create({
@@ -261,6 +264,10 @@ export async function PUT(request, { params }) {
         );
 
       const diferencia = truncarDosDecimalesSinRedondear(cantidadNueva - Number(entrega.cantidadQQ));
+
+      if (diferencia !== 0 && (await tieneLotes(tx, "ENTREGA", detalleID))) {
+        throw new ErrorNegocio("Esta entrega salió de lotes: no se puede cambiar la cantidad. Anúlela y regístrela de nuevo.");
+      }
 
       if (diferencia !== 0) {
         // Más entrega = resta (solo si el inventario alcanza); menos entrega = devuelve

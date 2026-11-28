@@ -5,6 +5,7 @@ import { message, Spin } from "antd";
 import useOperacionesRapidas from "@/components/OperacionesRapidas";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
+import SelectorLotes from "@/components/SelectorLotes";
 import { obtenerProductosSelect, obtenerSelectData } from "@/lib/consultas";
 import { FloatingButton } from "@/components/Button";
 import {
@@ -46,6 +47,7 @@ export default function VentaForm({ compraId }) {
   const [ventaTotal, setVentaTotal] = useState(0);
   const [ventaOro, setVentaOro] = useState("0.00");
   const [ventaDescripcion, setVentaDescripcion] = useState("");
+  const [lotes, setLotes] = useState([]); // lotes de origen (solo con trazabilidad)
   const router = useRouter();
   const [errors, setErrors] = useState({});
   const [previewVisible, setPreviewVisible] = useState(false);
@@ -256,6 +258,7 @@ export default function VentaForm({ compraId }) {
       compraTotal: Number(ventaTotal) || 0,
       compraDescripcion: ventaDescripcion || "",
       compraMovimiento: "Salida",
+      lotes: lotes.filter((l) => l.loteID),
     };
 
     try {
@@ -332,6 +335,7 @@ export default function VentaForm({ compraId }) {
         setVentaDescripcion,
         setErrors,
       });
+      setLotes([]);
     } catch (err) {
       console.error("Error enviando datos al servidor:", err);
 
@@ -442,6 +446,7 @@ export default function VentaForm({ compraId }) {
             {ops.modales}
         <Formulario
           extra={ops.barra}
+          antesBoton={!compraId && <SelectorLotes url="/api/Venta/lotes" productoId={producto?.value} cantidadQQ={ventaOro} value={lotes} onChange={setLotes} />}
               title={
                 compraId ? "Editar Venta Directa" : "Registrar Venta Directa"
               }
