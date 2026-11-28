@@ -7,6 +7,7 @@ import tasa from "@/img/tasa.png";
 import {
   matricial,
   MATRICIAL,
+  BAJAR_MATRICIAL,
   logoBlancoNegro,
   numeroALetras,
   cleanText,
@@ -274,7 +275,7 @@ export const exportVentaDirecta = async (formState) => {
     );
   };
 
-  drawComprobante(0);
+  drawComprobante(mat ? BAJAR_MATRICIAL : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
 
