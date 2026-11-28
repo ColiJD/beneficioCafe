@@ -99,20 +99,8 @@ export default function CompraForm({ compraId }) {
 
       if (!cliente || !cliente.value) return;
 
-      // Obtener contratos pendientes
-      const mensajesContratos = await verificarClientesPendientesContratos(
-        cliente.value,
-      );
-      // Obtener depósitos pendientes
-      const mensajesDepositos = await verificarDepositosPendientes(
-        cliente.value,
-      );
-      const mensajesPrestamos = await verificarPrestamosPendientes(
-        cliente.value,
-      );
-      const mensajesAnticipos = await verificarAnticiposPendientes(
-        cliente.value,
-      );
+      // Contratos, depósitos, préstamos y anticipos pendientes (las cuatro peticiones salen a la vez)
+      const [mensajesContratos, mensajesDepositos, mensajesPrestamos, mensajesAnticipos] = await Promise.all([verificarClientesPendientesContratos(cliente.value), verificarDepositosPendientes(cliente.value), verificarPrestamosPendientes(cliente.value), verificarAnticiposPendientes(cliente.value)]);
 
       // Combinar todos los mensajes
       const todosMensajes = [
@@ -148,8 +136,7 @@ export default function CompraForm({ compraId }) {
     async function cargarDatos() {
       setLoadingDatos(true);
       try {
-        const clientesData = await obtenerClientesSelect(messageApi);
-        const productosData = await obtenerProductosSelect(messageApi);
+        const [clientesData, productosData] = await Promise.all([obtenerClientesSelect(messageApi), obtenerProductosSelect(messageApi)]);
         setClientes(clientesData);
         setProductos(productosData);
       } catch (err) {

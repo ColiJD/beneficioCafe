@@ -70,15 +70,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
 
       if (!formState.cliente || !formState.cliente.value) return;
 
-      const mensajesDepositos = await verificarDepositosPendientes(
-        formState.cliente.value,
-      );
-      const mensajesPrestamos = await verificarPrestamosPendientes(
-        formState.cliente.value,
-      );
-      const mensajesAnticipos = await verificarAnticiposPendientes(
-        formState.cliente.value,
-      );
+      const [mensajesDepositos, mensajesPrestamos, mensajesAnticipos] = await Promise.all([verificarDepositosPendientes(formState.cliente.value), verificarPrestamosPendientes(formState.cliente.value), verificarAnticiposPendientes(formState.cliente.value)]);
 
       setNotifications([
         ...mensajesDepositos,

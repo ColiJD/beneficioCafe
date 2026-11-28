@@ -57,18 +57,7 @@ export default function FormDeposito({ clienteInicial = null, embebido = false, 
 
       if (!cliente || !cliente.value) return;
 
-      const mensajesContratos = await verificarClientesPendientesContratos(
-        cliente.value,
-      );
-      const mensajesDepositos = await verificarDepositosPendientes(
-        cliente.value,
-      );
-      const mensajesPrestamos = await verificarPrestamosPendientes(
-        cliente.value,
-      );
-      const mensajesAnticipos = await verificarAnticiposPendientes(
-        cliente.value,
-      );
+      const [mensajesContratos, mensajesDepositos, mensajesPrestamos, mensajesAnticipos] = await Promise.all([verificarClientesPendientesContratos(cliente.value), verificarDepositosPendientes(cliente.value), verificarPrestamosPendientes(cliente.value), verificarAnticiposPendientes(cliente.value)]);
 
       setNotifications([
         ...mensajesContratos,
@@ -85,10 +74,7 @@ export default function FormDeposito({ clienteInicial = null, embebido = false, 
   useEffect(() => {
     async function cargarDatos() {
       try {
-        const clientesData = await obtenerClientesSelect(messageApiRef.current);
-        const productosData = await obtenerProductosSelect(
-          messageApiRef.current,
-        );
+        const [clientesData, productosData] = await Promise.all([obtenerClientesSelect(messageApiRef.current), obtenerProductosSelect(messageApiRef.current,)]);
         setClientes(clientesData);
         setProductos(productosData);
       } catch (err) {

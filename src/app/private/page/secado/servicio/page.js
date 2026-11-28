@@ -9,6 +9,7 @@ import { puedeEnModulo } from "@/lib/modulos";
 import { calcularCafeDesdeProducto, calcularPesoBrutoDesdeOro } from "@/lib/calculoCafe";
 import { formatNumber } from "@/components/Formulario";
 import dayjs from "dayjs";
+import { fetchCache } from "@/lib/consultas";
 import { PDFComprobante } from "@/Doc/Documentos/generico";
 
 const MOD = "servicio-secado";
@@ -133,10 +134,12 @@ export default function ServicioSecadoPage() {
   };
 
   const cargar = async () => {
-    const [f, t] = await Promise.all([fetch("/api/servicio-secado?" + consulta()).then((r) => (r.ok ? r.json() : [])), fetch("/api/servicio-secado?tarifa=1").then((r) => (r.ok ? r.json() : null))]);
-    setFilas(Array.isArray(f) ? f : []);
-    fetch("/api/servicio-secado?estado=Recibido,Seco").then((x) => (x.ok ? x.json() : [])).then((l) => setPendientes(Array.isArray(l) ? l.length : 0));
-    setTarifa(t);
+    // Una sola petición trae la lista, la tarifa y cuántos hay por atender
+    const r = await fetch("/api/servicio-secado?completo=1&" + consulta());
+    const d = r.ok ? await r.json() : {};
+    setFilas(Array.isArray(d.filas) ? d.filas : []);
+    setPendientes(d.pendientes ?? 0);
+    setTarifa(d.tarifa ?? null);
   };
   // Valores iniciales de cada ventana, cuando el formulario ya está montado
   useEffect(() => {
@@ -154,10 +157,10 @@ export default function ServicioSecadoPage() {
   useEffect(() => { if (opciones.length && !opciones.includes(filtro)) setFiltro(opciones[0]); }, [opciones]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { cargar(); }, [filtro, rango, fCliente, buscar]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    fetch("/api/clientes").then((r) => r.ok && r.json()).then((c) => c && setClientes(c));
-    fetch("/api/productos").then((r) => r.ok && r.json()).then((p) => p && setProductos(p));
+    fetchCache("/api/clientes").then((r) => r.ok && r.json()).then((c) => c && setClientes(c));
+    fetchCache("/api/productos").then((r) => r.ok && r.json()).then((p) => p && setProductos(p));
   }, []);
-  const cargarSecadoras = () => fetch("/api/secadoras").then((r) => r.ok && r.json()).then((s) => s && setSecadoras(s));
+  const cargarSecadoras = () => fetchCache("/api/secadoras").then((r) => r.ok && r.json()).then((s) => s && setSecadoras(s));
 
   const prod = (id) => productos.find((p) => p.productID === id);
   const datosProd = (id) => { const p = prod(id); return p && { tara: Number(p.tara ?? 0), descuento: Number(p.descuento ?? 0), factorOro: Number(p.factorOro ?? 1) }; };

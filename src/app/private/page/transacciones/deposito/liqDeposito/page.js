@@ -67,12 +67,7 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
         formState.cliente.value,
       );
 
-      const mensajesPrestamos = await verificarPrestamosPendientes(
-        formState.cliente.value,
-      );
-      const mensajesAnticipos = await verificarAnticiposPendientes(
-        formState.cliente.value,
-      );
+      const [mensajesPrestamos, mensajesAnticipos] = await Promise.all([verificarPrestamosPendientes(formState.cliente.value), verificarAnticiposPendientes(formState.cliente.value)]);
 
       setNotifications([
         ...mensajesContratos,
@@ -122,10 +117,12 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
 
       try {
         // Traer todos los productos para obtener el label
-        const todosProductos = await obtenerProductosSelect(messageRef.current);
-
-        // Traer cafés con saldo > 0 para el cliente
-        const res = await fetch(`/api/liqDeposito?clienteID=${cliente.value}`);
+        // (las dos peticiones salen a la vez)
+        const [todosProductos, res] = await Promise.all([
+          obtenerProductosSelect(messageRef.current),
+          // Traer cafés con saldo > 0 para el cliente
+          fetch(`/api/liqDeposito?clienteID=${cliente.value}`),
+        ]);
         const dataSaldo = await res.json(); // [{ tipoCafe, saldoPendiente }, ...]
 
         const productosConSaldo = dataSaldo

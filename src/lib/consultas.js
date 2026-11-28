@@ -1,7 +1,32 @@
+// GET de listas que casi no cambian (clientes, productos, compradores, secadoras...): al cambiar de pantalla se reutiliza la respuesta
+// de los últimos 30 s en vez de pedirla otra vez, y las pantallas abren sin esperar. Cualquier POST/PUT/PATCH/DELETE vacía la caché,
+// así lo que uno mismo registra se ve al instante (el inventario "Dispo" incluido).
+// shortcut: lo que otro usuario cambie tarda hasta 30 s en verse sin recargar; bajar TTL_MS si hace falta.
+const TTL_MS = 30_000;
+const cache = new Map(); // url -> { t, p: Promise<Response> }
+if (typeof window !== "undefined" && !window.__fetchVaciaCache) {
+  const original = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const r = original(input, init);
+    const url = String(input?.url ?? input);
+    // /api/bitacora se llama al entrar a cada pantalla (RegistroVisitas) y no cambia ninguna lista.
+    if (String(init?.method ?? input?.method ?? "GET").toUpperCase() !== "GET" && !url.includes("/api/bitacora")) r.then(() => cache.clear(), () => {});
+    return r;
+  };
+  window.__fetchVaciaCache = true;
+}
+export function fetchCache(url) {
+  const c = cache.get(url);
+  if (c && Date.now() - c.t < TTL_MS) return c.p.then((r) => r.clone());
+  const p = fetch(url).then((r) => (r.ok ? r : (cache.delete(url), r)), (e) => (cache.delete(url), Promise.reject(e)));
+  cache.set(url, { t: Date.now(), p });
+  return p.then((r) => r.clone());
+}
+
 // utils/clientes.js
 export async function obtenerClientesSelect(messageApi) {
   try {
-    const res = await fetch("/api/clientes");
+    const res = await fetchCache("/api/clientes");
     if (!res.ok) throw new Error("Error en la respuesta del servidor");
 
     const clientesData = await res.json();
@@ -19,7 +44,7 @@ export async function obtenerClientesSelect(messageApi) {
 
 export async function obtenerCompradoresSelect(messageApi) {
   try {
-    const res = await fetch("/api/compradores");
+    const res = await fetchCache("/api/compradores");
     if (!res.ok) throw new Error("Error en la respuesta del servidor");
 
     const compradoresData = await res.json();
@@ -38,7 +63,7 @@ export async function obtenerCompradoresSelect(messageApi) {
 // lib/consultasProductos.js
 export async function obtenerProductosSelect(messageApi) {
   try {
-    const res = await fetch("/api/productos");
+    const res = await fetchCache("/api/productos");
     if (!res.ok) throw new Error("Error en la respuesta del servidor");
 
     const productosData = await res.json();
@@ -119,7 +144,7 @@ export async function obtenerSaldoContrato(contratoID) {
 
 export async function obtenerClientesPendientesContratos(messageApi) {
   try {
-    const res = await fetch("/api/contratos/disponibles");
+    const res = await fetchCache("/api/contratos/disponibles");
     if (!res.ok) throw new Error("Error en la respuesta del servidor");
 
     const clientesData = await res.json();
@@ -144,7 +169,7 @@ export async function obtenerSelectData({
   labelField,
 }) {
   try {
-    const res = await fetch(url);
+    const res = await fetchCache(url);
     if (!res.ok) throw new Error("Error en la respuesta del servidor");
 
     const data = await res.json();
@@ -340,7 +365,7 @@ export async function obtenerSalidasPendientes(compradorID) {
 
 export async function obtenerCompradoresPendientesContratos(messageApi) {
   try {
-    const res = await fetch("/api/contratoSalida/disponibles");
+    const res = await fetchCache("/api/contratoSalida/disponibles");
     if (!res.ok) throw new Error("Error en la respuesta del servidor");
 
     const clientesData = await res.json();
@@ -404,7 +429,7 @@ export async function verificarContratosSalidaPendientes(compradorID) {
 
 export async function obtenerSecadorasSelect(messageApi) {
   try {
-    const res = await fetch("/api/secadoras");
+    const res = await fetchCache("/api/secadoras");
     if (!res.ok) throw new Error("Error en la respuesta del servidor");
     const data = await res.json();
     return data.map((s) => ({

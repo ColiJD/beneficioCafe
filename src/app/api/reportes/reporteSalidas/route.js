@@ -39,60 +39,53 @@ export async function GET(req) {
     }
 
     // 🔹 1. Traer todos los compradores
-    const compradores = await prisma.compradores.findMany({
-      select: { compradorId: true, compradorNombre: true },
-    });
-
-    // 🔹 2. Consultas masivas para evitar N+1
-    // Compras (Movimiento Salida)
-    const comprasRaw = await prisma.compra.groupBy({
-      by: ["compradorID"],
-      _sum: { compraCantidadQQ: true, compraTotal: true },
-      where: {
-        compraMovimiento: "Salida",
-        compraFecha: { gte: desde, lte: hasta },
-      },
-    });
-
-    // Salidas (salidaMovimiento: "Salida")
-    const salidasRaw = await prisma.salida.findMany({
-      where: {
-        salidaMovimiento: "Salida",
-        salidaFecha: { gte: desde, lte: hasta },
-      },
-      select: {
-        compradorID: true,
-        salidaCantidadQQ: true,
-        salidaPrecio: true,
-      },
-    });
-
-    // Contratos de Salida (detalleContratoSalida)
-    const contratosRaw = await prisma.detalleContratoSalida.findMany({
-      where: {
-        tipoMovimiento: "Salida",
-        fecha: { gte: desde, lte: hasta },
-      },
-      select: {
-        cantidadQQ: true,
-        precioQQ: true,
-        contratoSalida: { select: { compradorID: true } },
-      },
-    });
-
-    // Salidas Ejecutadas (Liquidaciones)
-    const liquidacionesRaw = await prisma.detalleliqsalida.findMany({
-      where: {
-        liqsalida: {
-          liqFecha: { gte: desde, lte: hasta },
+    const [compradores, comprasRaw, salidasRaw, contratosRaw, liquidacionesRaw] = await Promise.all([
+      prisma.compradores.findMany({
+        select: { compradorId: true, compradorNombre: true },
+      }),
+      prisma.compra.groupBy({
+        by: ["compradorID"],
+        _sum: { compraCantidadQQ: true, compraTotal: true },
+        where: {
+          compraMovimiento: "Salida",
+          compraFecha: { gte: desde, lte: hasta },
         },
-        OR: [{ movimiento: "Salida" }, { movimiento: null }],
-      },
-      select: {
-        cantidadQQ: true,
-        salida: { select: { compradorID: true } },
-      },
-    });
+      }),
+      prisma.salida.findMany({
+        where: {
+          salidaMovimiento: "Salida",
+          salidaFecha: { gte: desde, lte: hasta },
+        },
+        select: {
+          compradorID: true,
+          salidaCantidadQQ: true,
+          salidaPrecio: true,
+        },
+      }),
+      prisma.detalleContratoSalida.findMany({
+        where: {
+          tipoMovimiento: "Salida",
+          fecha: { gte: desde, lte: hasta },
+        },
+        select: {
+          cantidadQQ: true,
+          precioQQ: true,
+          contratoSalida: { select: { compradorID: true } },
+        },
+      }),
+      prisma.detalleliqsalida.findMany({
+        where: {
+          liqsalida: {
+            liqFecha: { gte: desde, lte: hasta },
+          },
+          OR: [{ movimiento: "Salida" }, { movimiento: null }],
+        },
+        select: {
+          cantidadQQ: true,
+          salida: { select: { compradorID: true } },
+        },
+      }),
+    ]);
 
     // 🔹 3. Mapeo en memoria
     const comprasMap = new Map(comprasRaw.map((r) => [r.compradorID, r]));

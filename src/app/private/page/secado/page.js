@@ -54,9 +54,12 @@ export default function PageSecado() {
 
   const cargarDatos = async () => {
     try {
-      const sec = await obtenerSecadorasSelect(messageApiRef.current);
+      const [sec, prod, reg] = await Promise.all([
+        obtenerSecadorasSelect(messageApiRef.current),
+        obtenerProductosSelect(messageApiRef.current),
+        obtenerSecados(),
+      ]);
       setSecadoras(sec.filter(s => s.data.estado === "Disponible"));
-      const prod = await obtenerProductosSelect(messageApiRef.current);
       setProductos(prod);
 
       // Auto-selecciona el producto destino "café seco / pergamino seco"
@@ -66,7 +69,6 @@ export default function PageSecado() {
       );
       if (productoSeco) setProductoIdDestino(productoSeco);
 
-      const reg = await obtenerSecados();
       setRegistros(reg);
     } catch (err) {
       console.error(err);

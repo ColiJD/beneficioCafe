@@ -150,14 +150,15 @@ export default function VentaForm({ compraId }) {
     async function cargarDatos() {
       setLoadingDatos(true);
       try {
-        const compradoresData = await obtenerSelectData({
-          url: "/api/compradores",
-          messageApi,
-          valueField: "compradorId",
-          labelField: "compradorNombre",
-        });
-
-        const productosData = await obtenerProductosSelect(messageApi);
+        const [compradoresData, productosData] = await Promise.all([
+          obtenerSelectData({
+            url: "/api/compradores",
+            messageApi,
+            valueField: "compradorId",
+            labelField: "compradorNombre",
+          }),
+          obtenerProductosSelect(messageApi),
+        ]);
         setCompradores(compradoresData);
         setProductos(productosData);
       } catch (err) {

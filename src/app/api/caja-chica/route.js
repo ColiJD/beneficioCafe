@@ -25,16 +25,17 @@ export async function GET(req) {
       const endOfDay = new Date(startOfDay);
       endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
 
-      // 1. Calculate what the balance SHOULD be (Theoretical)
-      // Find LAST "Saldo Inicial" before today
-      const lastSaldo = await prisma.caja_chica.findFirst({
-        where: {
-          fecha: { lt: startOfDay },
-          tipo: "Saldo Inicial",
-        },
-        orderBy: { fecha: "desc" },
-      });
+      const delDia = { fecha: { gte: startOfDay, lt: endOfDay } };
 
+      // Tres lecturas independientes a la vez: último saldo inicial anterior, el saldo de hoy (si existe) y la lista del día.
+      // Lo normal (el saldo de hoy ya está bien) se resuelve con esta ronda y la de los movimientos.
+      const [lastSaldo, existingSaldo, listaDelDia] = await Promise.all([
+        prisma.caja_chica.findFirst({ where: { fecha: { lt: startOfDay }, tipo: "Saldo Inicial" }, orderBy: { fecha: "desc" } }),
+        prisma.caja_chica.findFirst({ where: { ...delDia, tipo: "Saldo Inicial" } }),
+        prisma.caja_chica.findMany({ where: delDia, orderBy: { fecha: "desc" }, include: { users: { select: { userName: true } } } }),
+      ]);
+
+      // 1. Calculate what the balance SHOULD be (Theoretical)
       let calculationStartDate = new Date("1970-01-01T00:00:00Z");
       let baseAmount = 0;
 
@@ -63,51 +64,50 @@ export async function GET(req) {
       const theoreticalBalance = baseAmount + sumDiff;
 
       // 2. Check if a record exists for today
-      const existingSaldo = await prisma.caja_chica.findFirst({
-        where: {
-          fecha: {
-            gte: startOfDay,
-            lt: endOfDay,
-          },
-          tipo: "Saldo Inicial",
-        },
-      });
-
-      if (!existingSaldo) {
-        // CREATE
-        await prisma.caja_chica.create({
-          data: {
-            fecha: startOfDay,
-            descripcion: "Saldo Inicial del Día (Automático)",
-            monto: theoreticalBalance,
-            tipo: "Saldo Inicial",
-            usuarioId: session.user.id, // 🔹 Usar ID de sesión
-            estado: "Activo",
-          },
+      // Dos pedidos a la vez del mismo día (el cuadro del menú y la pantalla) veían "no hay saldo" y creaban dos.
+      // Un candado por día (GET_LOCK, en la misma conexión de la transacción) los pone en fila; el segundo vuelve a mirar y ya lo encuentra.
+      let corregido = false; // true si pasó por el candado: otro pedido pudo crear o corregir el saldo, así que la lista leída arriba ya no sirve
+      const hace = (actual) => !actual || Math.abs(parseFloat(actual.monto) - theoreticalBalance) > 0.01;
+      if (hace(existingSaldo)) {
+        corregido = true;
+        await prisma.$transaction(async (tx) => {
+          const candado = `caja_chica_saldo_${dateParam}`;
+          const [{ ok }] = await tx.$queryRaw`SELECT GET_LOCK(${candado}, 10) AS ok`;
+          if (Number(ok) !== 1) throw new ErrorNegocio("Caja chica está ocupada calculando el saldo del día. Intente de nuevo.", 409);
+          try {
+            const actual = await tx.caja_chica.findFirst({ where: { ...delDia, tipo: "Saldo Inicial" } });
+            if (!actual) {
+              // CREATE
+              await tx.caja_chica.create({
+                data: {
+                  fecha: startOfDay,
+                  descripcion: "Saldo Inicial del Día (Automático)",
+                  monto: theoreticalBalance,
+                  tipo: "Saldo Inicial",
+                  usuarioId: session.user.id, // 🔹 Usar ID de sesión
+                  estado: "Activo",
+                },
+              });
+            } else if (hace(actual)) {
+              // UPDATE if different (Re-Close / Smart Correction); epsilon por seguridad con decimales
+              await tx.caja_chica.update({
+                where: { id: actual.id },
+                data: {
+                  monto: theoreticalBalance,
+                  descripcion: "Saldo Inicial del Día (Actualizado)",
+                  usuarioId: session.user.id, // 🔹 Actualizar quién corrigió
+                },
+              });
+            }
+          } finally {
+            await tx.$queryRaw`SELECT RELEASE_LOCK(${candado})`;
+          }
         });
-      } else {
-        // UPDATE if different (Re-Close / Smart Correction)
-        const currentMonto = parseFloat(existingSaldo.monto);
-        // Use small epsilon for float comparison safety
-        if (Math.abs(currentMonto - theoreticalBalance) > 0.01) {
-          await prisma.caja_chica.update({
-            where: { id: existingSaldo.id },
-            data: {
-              monto: theoreticalBalance,
-              descripcion: "Saldo Inicial del Día (Actualizado)",
-              usuarioId: session.user.id, // 🔹 Actualizar quién corrigió
-            },
-          });
-        }
       }
 
-      // Proceed with standard filtering
-      whereClause = {
-        fecha: {
-          gte: startOfDay,
-          lt: endOfDay,
-        },
-      };
+      // Si el saldo se creó o corrigió (o lo hizo otro pedido), la lista leída arriba quedó vieja: se vuelve a leer.
+      if (!corregido) return NextResponse.json(listaDelDia);
+      whereClause = delDia;
     }
 
     const movimientos = await prisma.caja_chica.findMany({

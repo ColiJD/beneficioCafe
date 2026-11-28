@@ -67,18 +67,7 @@ export default function ContratoForm({ contratoID, clienteInicial = null, embebi
 
       if (!formState.cliente || !formState.cliente.value) return;
 
-      const mensajesContratos = await verificarClientesPendientesContratos(
-        formState.cliente.value,
-      );
-      const mensajesDepositos = await verificarDepositosPendientes(
-        formState.cliente.value,
-      );
-      const mensajesPrestamos = await verificarPrestamosPendientes(
-        formState.cliente.value,
-      );
-      const mensajesAnticipos = await verificarAnticiposPendientes(
-        formState.cliente.value,
-      );
+      const [mensajesContratos, mensajesDepositos, mensajesPrestamos, mensajesAnticipos] = await Promise.all([verificarClientesPendientesContratos(formState.cliente.value), verificarDepositosPendientes(formState.cliente.value), verificarPrestamosPendientes(formState.cliente.value), verificarAnticiposPendientes(formState.cliente.value)]);
 
       setNotifications([
         ...mensajesContratos,
@@ -111,8 +100,9 @@ export default function ContratoForm({ contratoID, clienteInicial = null, embebi
     async function cargarDatos() {
       setLoadingData(true);
       try {
-        setClientes(await obtenerClientesSelect(messageApi)); // Trae clientes
-        setProductos(await obtenerProductosSelect(messageApi)); // Trae productos
+        const [clientesData, productosData] = await Promise.all([obtenerClientesSelect(messageApi), obtenerProductosSelect(messageApi)]);
+        setClientes(clientesData);
+        setProductos(productosData);
       } catch (err) {
         console.error(err);
         messageApi.error("Error cargando clientes o productos"); // Mensaje de error

@@ -231,15 +231,15 @@ export async function listar({ estado, desde, hasta, clienteID, q } = {}) {
   }
   const filas = await prisma.servicio_secado.findMany({ where, orderBy: { servicioID: "desc" }, take: 500 });
   const ids = (k) => [...new Set(filas.map((f) => f[k]).filter(Boolean))];
-  const [clientes, productos, secadoras] = await Promise.all([
+  const [clientes, productos, secadoras, compras] = await Promise.all([
     prisma.cliente.findMany({ where: { clienteID: { in: ids("clienteID") } }, select: { clienteID: true, clienteNombre: true, clienteApellido: true } }),
     prisma.producto.findMany({ where: { productID: { in: [...ids("productoID"), ...ids("productoSecoID")] } }, select: { productID: true, productName: true } }),
     prisma.secadora.findMany({ where: { secadoraId: { in: ids("secadoraId") } }, select: { secadoraId: true, nombre: true } }),
+    prisma.compra.findMany({ where: { compraId: { in: ids("compraId") } }, select: { compraId: true, compraCantidadQQ: true, compraPrecioQQ: true, compraTotal: true } }),
   ]);
   const cli = Object.fromEntries(clientes.map((c) => [c.clienteID, [c.clienteNombre, c.clienteApellido].filter(Boolean).join(" ")]));
   const prod = Object.fromEntries(productos.map((p) => [p.productID, p.productName]));
   const sec = Object.fromEntries(secadoras.map((s) => [s.secadoraId, s.nombre]));
-  const compras = await prisma.compra.findMany({ where: { compraId: { in: ids("compraId") } }, select: { compraId: true, compraCantidadQQ: true, compraPrecioQQ: true, compraTotal: true } });
   const comp = Object.fromEntries(compras.map((c) => [c.compraId, c]));
   return filas.map((f) => ({ ...f, compra: comp[f.compraId] ?? null, cliente: cli[f.clienteID] ?? `#${f.clienteID}`, producto: prod[f.productoID], productoSeco: prod[f.productoSecoID], secadora: sec[f.secadoraId] ?? null }));
 }

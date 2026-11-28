@@ -109,8 +109,9 @@ export default function ContratoForm({ contratoID, clienteInicial = null, embebi
     async function cargarDatos() {
       setLoadingData(true);
       try {
-        setCompradores(await obtenerCompradoresSelect(messageApi)); // Trae compradores
-        setProductos(await obtenerProductosSelect(messageApi)); // Trae productos
+        const [compradoresData, productosData] = await Promise.all([obtenerCompradoresSelect(messageApi), obtenerProductosSelect(messageApi)]);
+        setCompradores(compradoresData);
+        setProductos(productosData);
       } catch (err) {
         console.error(err);
         messageApi.error("Error cargando compradores o productos"); // Mensaje de error
