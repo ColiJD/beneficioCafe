@@ -11,7 +11,7 @@ import {
   getLogoScaled,
   matricial,
   MATRICIAL,
-  BAJAR_MATRICIAL,
+  bajarMatricial,
   logoBlancoNegro,
 } from "@/Doc/Documentos/funcionesdeDocumentos";
 
@@ -271,7 +271,7 @@ export const exportCompraDirecta = async (formState) => {
   };
 
   // === GENERACIÓN DE DOCUMENTO ===
-  drawComprobante(mat ? BAJAR_MATRICIAL : 0);
+  drawComprobante(mat ? bajarMatricial() : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
     doc.setLineDash([5, 3]);

@@ -5,7 +5,7 @@ import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
 import { GRUPOS } from "@/lib/modulos";
 import { OPCIONES, TODAS } from "@/lib/empresa-cliente";
-import { CLAVE_AJUSTE_MATRICIAL, MATRICIAL } from "@/Doc/Documentos/funcionesdeDocumentos";
+import { CLAVE_AJUSTE_MATRICIAL, CLAVE_AJUSTE_VERTICAL, MATRICIAL, bajarMatricial } from "@/Doc/Documentos/funcionesdeDocumentos";
 
 const esOpcion = (k) => OPCIONES.some(([o]) => o === k);
 
@@ -28,10 +28,12 @@ async function imprimirPrueba() {
   const doc = new JsPDF({ unit: "pt", format: [684, 396], orientation: "landscape" });
   const x1 = MATRICIAL.izquierda, x2 = MATRICIAL.ancho - 45;
   doc.setFont("courier", "bold").setFontSize(10);
-  doc.rect(x1, 20, x2 - x1, 340);
-  doc.text("PRUEBA: el recibo se imprime dentro de esta caja", x1 + 8, 40);
-  doc.text("Si la caja se corta a la derecha, mueva a la izquierda (mm negativos).", x1 + 8, 56);
-  doc.text("Si sobra margen a la izquierda, mueva a la derecha (mm positivos).", x1 + 8, 72);
+  const y1 = 8 + bajarMatricial(); // arriba de la caja = donde empieza el encabezado del recibo
+  doc.rect(x1, y1, x2 - x1, 360 - y1);
+  doc.text("PRUEBA: el recibo se imprime dentro de esta caja", x1 + 8, y1 + 20);
+  doc.text("Si la caja se corta a la derecha, mueva a la izquierda (mm negativos).", x1 + 8, y1 + 36);
+  doc.text("Si sobra margen a la izquierda, mueva a la derecha (mm positivos).", x1 + 8, y1 + 52);
+  doc.text("Si el encabezado queda muy arriba, baje el espacio (mm positivos).", x1 + 8, y1 + 68);
   const f = document.createElement("iframe");
   f.style.display = "none";
   f.src = URL.createObjectURL(doc.output("blob"));
@@ -149,6 +151,9 @@ export default function EmpresaPage() {
             Mover el recibo (mm, positivo = derecha):
             <InputNumber step={1} defaultValue={(() => { try { return Number(localStorage.getItem(CLAVE_AJUSTE_MATRICIAL)) || 0; } catch { return 0; } })()}
               onChange={(v) => { try { localStorage.setItem(CLAVE_AJUSTE_MATRICIAL, String(v || 0)); } catch {} }} />
+            Bajar el encabezado (mm extra, positivo = más abajo):
+            <InputNumber step={1} defaultValue={(() => { try { return Number(localStorage.getItem(CLAVE_AJUSTE_VERTICAL)) || 0; } catch { return 0; } })()}
+              onChange={(v) => { try { localStorage.setItem(CLAVE_AJUSTE_VERTICAL, String(v || 0)); } catch {} }} />
             <Button onClick={imprimirPrueba}>Imprimir hoja de prueba</Button>
           </Space>
         </Card>
