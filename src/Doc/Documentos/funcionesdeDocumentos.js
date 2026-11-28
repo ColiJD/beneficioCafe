@@ -176,8 +176,12 @@ export const CLAVE_AJUSTE_MATRICIAL = "ajusteMatricialMm";
 const ajusteMatricial = () => {
   try { return (Number(localStorage.getItem(CLAVE_AJUSTE_MATRICIAL)) || 0) * 2.835; } catch { return 0; }
 };
-// Cuánto se baja el encabezado y el cuerpo del recibo en la matricial (pt; 12 pt = ~4 mm). La firma y el pie no se mueven: van fijos al fondo de la hoja.
-export const BAJAR_MATRICIAL = 12;
+// Cuánto se baja el encabezado y el cuerpo del recibo en la matricial: 12 pt (~4 mm) más lo que se ponga por equipo en Empresa (mm, + = más abajo).
+// La firma y el pie no se mueven: van fijos al fondo de la hoja.
+export const CLAVE_AJUSTE_VERTICAL = "ajusteMatricialVerticalMm";
+export const bajarMatricial = () => {
+  try { return Math.max(0, 12 + (Number(localStorage.getItem(CLAVE_AJUSTE_VERTICAL)) || 0) * 2.835); } catch { return 12; }
+};
 export const MATRICIAL = {
   get izquierda() { return 81 + ajusteMatricial(); },
   get ancho() { return 618 + ajusteMatricial(); },

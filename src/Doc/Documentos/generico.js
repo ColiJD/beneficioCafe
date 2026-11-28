@@ -9,7 +9,7 @@ import tasa from "@/img/tasa.png";
 import {
   matricial,
   MATRICIAL,
-  BAJAR_MATRICIAL,
+  bajarMatricial,
   logoBlancoNegro,
   numeroALetras,
   processImageToGray,
@@ -228,7 +228,7 @@ export const PDFComprobante = async ({
     doc.setTextColor(0, 0, 0);
   };
 
-  drawComprobante(mat ? BAJAR_MATRICIAL : 0);
+  drawComprobante(mat ? bajarMatricial() : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
 

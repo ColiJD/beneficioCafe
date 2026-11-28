@@ -7,7 +7,7 @@ import autoTable from "jspdf-autotable";
 import {
   matricial,
   MATRICIAL,
-  BAJAR_MATRICIAL,
+  bajarMatricial,
   logoBlancoNegro,
   numeroALetras,
   cleanText,
@@ -234,7 +234,7 @@ export const exportDeposito = async (formState) => {
     );
   };
 
-  drawComprobante(mat ? BAJAR_MATRICIAL : 0);
+  drawComprobante(mat ? bajarMatricial() : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
 

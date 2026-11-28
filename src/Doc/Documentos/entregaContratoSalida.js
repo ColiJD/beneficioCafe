@@ -7,7 +7,7 @@ import tasa from "@/img/tasa.png";
 import {
   matricial,
   MATRICIAL,
-  BAJAR_MATRICIAL,
+  bajarMatricial,
   logoBlancoNegro,
   numeroALetras,
   processImageToGray,
@@ -256,7 +256,7 @@ export const exportEntregaContratoSalida = async (formState) => {
   };
 
   // Doble comprobante (arriba y abajo)
-  drawComprobante(mat ? BAJAR_MATRICIAL : 0);
+  drawComprobante(mat ? bajarMatricial() : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
 

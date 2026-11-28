@@ -7,7 +7,7 @@ import tasa from "@/img/tasa.png";
 import {
   matricial,
   MATRICIAL,
-  BAJAR_MATRICIAL,
+  bajarMatricial,
   logoBlancoNegro,
   numeroALetras,
   cleanText,
@@ -221,7 +221,7 @@ export const exportLiquidacionDeposito = async (formState) => {
   };
 
   // DOBLE COMPROBANTE
-  drawComprobante(mat ? BAJAR_MATRICIAL : 0);
+  drawComprobante(mat ? bajarMatricial() : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
 
