@@ -235,13 +235,12 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
       formState.producto,
     );
 
-    const oroFix = truncarDosDecimalesSinRedondear(oro);
-
-    const total = oroFix * parseFloat(formState.precioQQ || 0);
+    // El oro se muestra con todos los decimales; al registrar se trunca (ver handleConfirmar).
+    const total = oro * parseFloat(formState.precioQQ || 0);
 
     setFormState((prev) => ({
       ...prev,
-      oro: oroFix,
+      oro,
       totalLiquidacion: truncarDosDecimalesSinRedondear(total),
     }));
   }, [
@@ -479,6 +478,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
     {
       key: "oro",
       label: "Quintales Oro Ingresados",
+      sinRedondeo: true,
       type: "Float",
       readOnly: true,
       value: formState.oro,
@@ -500,6 +500,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
     {
       key: "retencion",
       label: "Retención (QOro)",
+      sinRedondeo: true,
       type: "Float",
       readOnly: true,
       value: formState.retencion,
@@ -596,6 +597,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
             )
             .map((f) => ({
               label: f.label,
+              sinRedondeo: f.sinRedondeo,
               value:
                 f.label === "Total Sacos" &&
                 formState.tipoCafeNombre === "Cafe Lata"

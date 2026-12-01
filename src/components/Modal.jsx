@@ -13,7 +13,7 @@ export default function PreviewModal({
   extraButtons = [],
 }) {
   // Formatea números con comas
-  const formatValue = (label, value) => {
+  const formatValue = (label, value, sinRedondeo = false) => {
     if (value === undefined || value === null || value === "") return "-";
 
     // No formatear estos campos
@@ -25,7 +25,7 @@ export default function PreviewModal({
     if (!isNaN(numero)) {
       return numero.toLocaleString("en-US", {
         minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
+        maximumFractionDigits: sinRedondeo ? 20 : 2,
       });
     }
     return value;
@@ -57,7 +57,7 @@ export default function PreviewModal({
       {fields.map((field, index) => (
         <p key={index}>
           <strong>{field.label}:</strong>{" "}
-          {formatValue(field.label, field.value)}
+          {formatValue(field.label, field.value, field.sinRedondeo)}
         </p>
       ))}
     </Modal>

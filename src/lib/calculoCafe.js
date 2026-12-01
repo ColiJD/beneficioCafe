@@ -29,15 +29,12 @@ export function calcularCafeDesdeProducto(
     if (descuento) pesoNeto = Math.max(pesoNeto * (1 - descuento), 0);
   }
 
-  let oro = pesoNeto / factorOro;
+  // Sin redondear ni truncar: se devuelven todos los decimales tal cual.
+  const oro = pesoNeto / factorOro;
+  const total = precioQQ * oro;
+  const retencion = oro * 0.96;
 
-  // Truncar y formatear a string con 2 decimales
-  const oroStr = (oro);
-
-  const total = (precioQQ * oroStr);
-  const retencion = (oroStr * 0.96);
-
-  return { oro: oroStr, total, retencion };
+  return { oro, total, retencion };
 }
 
 export function calcularPesoBrutoDesdeOro(
@@ -69,7 +66,8 @@ export function calcularPesoBrutoDesdeOro(
     pesoBrutoNecesario = pesoNetoNecesario + sacosTotales * tara;
   }
 
-  return { pesoBruto: Math.round(pesoBrutoNecesario * 100) / 100};
+  // Sin redondear: todos los decimales tal cual.
+  return { pesoBruto: pesoBrutoNecesario };
 }
 
 /**

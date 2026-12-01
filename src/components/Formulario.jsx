@@ -9,14 +9,15 @@ import usePermisos from "@/components/usePermisos";
 import { puedeEnRuta, puedeEnModulo } from "@/lib/modulos";
 
 // Funciones de formato
-export const formatNumber = (num, type) => {
+// sinRedondeo: muestra todos los decimales del número (mínimo 2), sin redondear.
+export const formatNumber = (num, type, sinRedondeo = false) => {
   if (num === "" || num === null || num === undefined) return "";
   const n = parseFloat(num.toString().replace(/,/g, ""));
   if (isNaN(n)) return "";
   if (type === "integer") return Math.round(n).toLocaleString("es-HN");
   return n.toLocaleString("es-HN", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: sinRedondeo ? 20 : 2,
   });
 };
 
@@ -144,7 +145,7 @@ export default function Formulario({
                 <Input
                   value={
                     f.readOnly
-                      ? formatNumber(f.value ?? "", f.type)
+                      ? formatNumber(f.value ?? "", f.type, f.sinRedondeo)
                       : rawValues[f.label] ?? f.value ?? ""
                   }
                   onChange={
@@ -224,7 +225,7 @@ export default function Formulario({
                     </Tooltip>
                   )}
                 </span>
-                <span>{f.resta ? "− " : ""}{formatNumber(f.value ?? "", f.type) || "0.00"}</span>
+                <span>{f.resta ? "− " : ""}{formatNumber(f.value ?? "", f.type, f.sinRedondeo) || "0.00"}</span>
               </div>
             );
           })}

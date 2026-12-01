@@ -130,6 +130,7 @@ export default function VentaForm({ compraId }) {
       label: "Quintales Oro",
       value: ventaOro,
       setter: setVentaOro,
+      sinRedondeo: true,
       type: "Float",
       required: true,
       readOnly: true,
@@ -461,6 +462,7 @@ export default function VentaForm({ compraId }) {
               confirmLoading={submitting}
               fields={fields.map((f) => ({
                 label: f.label,
+                sinRedondeo: f.sinRedondeo,
                 value:
                   f.label === "Total Sacos" && producto?.data?.productName === "Cafe Lata"
                     ? 0
