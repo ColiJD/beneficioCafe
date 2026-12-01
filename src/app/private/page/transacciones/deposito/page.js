@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { message } from "antd";
+import { message, Tooltip, Button } from "antd";
+import { PercentageOutlined } from "@ant-design/icons";
+import useEmpresa from "@/components/useEmpresa";
+import { OPCION_DESCUENTO_PRIMERO } from "@/lib/empresa-cliente";
 import useOperacionesRapidas from "@/components/OperacionesRapidas";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
@@ -38,6 +41,9 @@ export default function FormDeposito({ clienteInicial = null, embebido = false, 
   const [depositoRetencion, setDepositoRetencion] = useState(0);
   const [depositoDescripcion, setDepositoDescripcion] = useState("");
   const [pesoBruto, setPesoBruto] = useState("");
+  const { tieneOpcion } = useEmpresa();
+  const [descuentoPrimero, setDescuentoPrimero] = useState(false); // solo se ofrece si la empresa activó la opción
+  const usaDescuentoPrimero = tieneOpcion(OPCION_DESCUENTO_PRIMERO) && descuentoPrimero;
 
   const [errors, setErrors] = useState({});
   const [previewVisible, setPreviewVisible] = useState(false);
@@ -106,10 +112,12 @@ export default function FormDeposito({ clienteInicial = null, embebido = false, 
       pesoBruto,
       depositoTotalSacos,
       producto,
+      0,
+      usaDescuentoPrimero,
     );
     setDepositoCantidadQQ(resultado.oro);
     setDepositoRetencion(resultado.retencion);
-  }, [pesoBruto, depositoTotalSacos, producto]);
+  }, [pesoBruto, depositoTotalSacos, producto, usaDescuentoPrimero]);
 
   // Validación
   const validarDatos = () => {
@@ -247,6 +255,27 @@ export default function FormDeposito({ clienteInicial = null, embebido = false, 
       setter: setPesoBruto,
       type: "Float",
       required: true,
+      // opción de la empresa: icono junto al peso bruto que cambia el orden del cálculo (activo = azul)
+      accion: tieneOpcion(OPCION_DESCUENTO_PRIMERO) ? (
+        <Tooltip
+          title={
+            descuentoPrimero
+              ? "Activado: el descuento se aplica a todo el peso y después se restan los sacos. Clic para volver a restar los sacos primero."
+              : "Desactivado: se restan los sacos y después se aplica el descuento. Clic para aplicar el descuento antes de restar los sacos."
+          }
+        >
+          <Button
+            size="small"
+            shape="circle"
+            type={descuentoPrimero ? "primary" : "default"}
+            icon={<PercentageOutlined />}
+            aria-pressed={descuentoPrimero}
+            aria-label="Descuento antes de restar sacos"
+            style={{ marginLeft: 8 }}
+            onClick={() => setDescuentoPrimero(!descuentoPrimero)}
+          />
+        </Tooltip>
+      ) : null,
       error:
         errors[
           producto?.data?.productName === "Cafe Lata"
@@ -275,6 +304,7 @@ export default function FormDeposito({ clienteInicial = null, embebido = false, 
       label: "Quintales Oro",
       value: depositoCantidadQQ,
       setter: setDepositoCantidadQQ,
+      sinRedondeo: true,
       type: "Float",
       required: true,
       readOnly: true,
@@ -284,6 +314,7 @@ export default function FormDeposito({ clienteInicial = null, embebido = false, 
       label: "Retención",
       value: depositoRetencion,
       setter: setDepositoRetencion,
+      sinRedondeo: true,
       type: "Float",
       required: true,
       readOnly: true,
@@ -348,6 +379,7 @@ export default function FormDeposito({ clienteInicial = null, embebido = false, 
           confirmLoading={submitting}
           fields={fields.map((f) => ({
             label: f.label,
+            sinRedondeo: f.sinRedondeo,
             value:
               f.type === "select"
                 ? f.options?.find((o) => o.value === f.value?.value)?.label

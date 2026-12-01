@@ -182,9 +182,7 @@ export default function CompraForm({ compraId }) {
     // ⬅️ 1. Calcular
     let oroConDano = resultado.oro * (1 - porc / 100);
 
-    // ⬅️ 2. Redondear a 2 decimales
-
-    oroConDano = Number(oroConDano.toFixed(2));
+    // ⬅️ 2. Sin redondear: el oro sale con todos los decimales
 
     const retencion = oroConDano * 0.96;
 
@@ -492,6 +490,7 @@ export default function CompraForm({ compraId }) {
       label: "Quintales Oro",
       value: compraOro,
       setter: setCompraOro,
+      sinRedondeo: true,
       type: "Float",
       required: true,
       readOnly: true,
@@ -502,6 +501,7 @@ export default function CompraForm({ compraId }) {
       label: "Retencion",
       value: compraRetencio,
       setter: setCompraRetencio,
+      sinRedondeo: true,
       type: "Float",
       required: true,
       readOnly: true,
@@ -698,6 +698,7 @@ export default function CompraForm({ compraId }) {
               confirmLoading={submitting}
               fields={fields.filter((f) => !f.soloResumen).map((f) => ({
                 label: f.label,
+                sinRedondeo: f.sinRedondeo,
                 value:
                   f.label === "Total Sacos" && producto?.data?.productName === "Cafe Lata"
                     ? 0
