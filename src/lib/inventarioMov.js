@@ -10,7 +10,8 @@ export class ErrorNegocio extends Error {
 // Transacciones que bloquean una fila (contrato, secadora) pueden esperar a otra: más margen que los 5 s de Prisma.
 export const TX_ESPERA = { maxWait: 10_000, timeout: 20_000 };
 
-export const redondear = (n) => Math.round((Number(n) + Number.EPSILON) * 1e6) / 1e6;
+// Trunca a 2 decimales (sin redondear): es lo único que se manda a la base.
+export const redondear = (n) => { const x = Number(n); return Math.trunc((x + Math.sign(x) * 1e-9) * 100) / 100; };
 
 export const esAnulado = (v) => String(v ?? "").toUpperCase() === "ANULADO";
 

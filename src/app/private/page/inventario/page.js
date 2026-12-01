@@ -1,4 +1,5 @@
 "use client";
+import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 import { useEffect, useState, useMemo } from "react";
 import {
@@ -195,7 +196,7 @@ export default function InventarioActualPage() {
       render: (val) => (
         <div style={{ textAlign: "right" }}>
           <Text strong style={{ fontSize: "16px", color: val > 0 ? "#33200F" : "#6E6862" }}>
-            {val.toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+            {truncarDosDecimalesSinRedondear(val).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </Text>
           <Text type="secondary" style={{ display: "block", fontSize: "10px" }}>QUINTALES ORO</Text>
         </div>
@@ -231,7 +232,7 @@ export default function InventarioActualPage() {
   const columnsMobile = [
     { label: "Producto", key: "productName", render: (v) => <Text strong>{v}</Text> },
     { label: "ID", key: "productoID" },
-    { label: "Existencia", key: "cantidadQQ", render: (v) => <b>{v.toLocaleString("es-HN", { maximumFractionDigits: 6 })} QQ</b> },
+    { label: "Existencia", key: "cantidadQQ", render: (v) => <b>{truncarDosDecimalesSinRedondear(v).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} QQ</b> },
   ];
 
   if (!mounted) return null;
@@ -257,7 +258,7 @@ export default function InventarioActualPage() {
             columns={[
               { title: "Fecha", dataIndex: "fecha", render: (f) => new Date(f).toLocaleDateString("es-HN") },
               { title: "Café", dataIndex: "productName" },
-              { title: "QQ", dataIndex: "cantidadQQ", align: "right", render: (v) => v.toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 6 }) },
+              { title: "QQ", dataIndex: "cantidadQQ", align: "right", render: (v) => truncarDosDecimalesSinRedondear(v).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
               { title: "Nota", dataIndex: "nota", ellipsis: true },
               {
                 title: "",

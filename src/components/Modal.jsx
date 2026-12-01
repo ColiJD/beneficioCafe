@@ -1,4 +1,5 @@
 "use client";
+import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 import { Modal, Button } from "antd";
 
 export default function PreviewModal({
@@ -23,9 +24,9 @@ export default function PreviewModal({
 
     const numero = parseFloat(value);
     if (!isNaN(numero)) {
-      return numero.toLocaleString("en-US", {
+      return (sinRedondeo === true ? truncarDosDecimalesSinRedondear(numero) : numero).toLocaleString("en-US", {
         minimumFractionDigits: 2,
-        maximumFractionDigits: sinRedondeo === true ? 6 : 2,
+        maximumFractionDigits: 2,
       });
     }
     return value;
