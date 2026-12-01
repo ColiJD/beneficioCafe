@@ -565,7 +565,7 @@ export default function MovimientosComprasPage() {
                 data={[
                   {
                     titulo: "QQ Entregados",
-                    valor: formatNumber(totales.totalQQ, 2),
+                    valor: formatNumber(totales.totalQQ, undefined, true),
                     prefix: "QQ.",
                     color: "#1F6B4A",
                     icon: <AppstoreOutlined style={{ color: "#1F6B4A" }} />,

@@ -1,4 +1,4 @@
-export const redondear = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+export const redondear = (n) => Math.round((Number(n) + Number.EPSILON) * 1e6) / 1e6;
 
 const ANULADO = ["ANULADO", "Anulado", "anulado"];
 

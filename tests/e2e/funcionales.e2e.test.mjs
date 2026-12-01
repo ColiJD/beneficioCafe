@@ -1,4 +1,4 @@
-// FUNCIONALES y REGRESIÓN por HTTP contra el servidor de desarrollo (base beneficioCafe_copia).
+// FUNCIONALES y REGRESIÓN por HTTP contra el servidor de desarrollo (base B&D).
 // Cada transacción de prueba se crea, se modifica y se anula; al final se borran sus filas y se
 // comprueba que el inventario quedó exactamente igual que antes.
 import { test, before, after } from "node:test";

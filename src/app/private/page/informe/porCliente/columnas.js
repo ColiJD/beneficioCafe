@@ -3,7 +3,7 @@ import { formatNumber } from "@/components/Formulario";
 import dayjs from "dayjs";
 
 // ----- Helpers -----
-const renderNumber = (v) => formatNumber(v, 2);
+const renderNumber = (v) => formatNumber(v, undefined, true); // QQ sin redondear
 const renderMoney = (v) => "L. " + formatNumber(v, 2);
 const renderDate = (v) => dayjs(v).format("DD/MM/YYYY");
 const renderTag = (v) => <Tag color={v === "Sí" ? "green" : "red"}>{v}</Tag>;
@@ -178,7 +178,7 @@ export const columns = [
     align: "center",
     render: (v, record) =>
       record.tipo === "Contrato" || record.tipo === "Depósito"
-        ? formatNumber(v || 0, 2)
+        ? formatNumber(v || 0, undefined, true)
         : null,
   },
   {
@@ -186,7 +186,7 @@ export const columns = [
     dataIndex: "totalQQ",
     key: "totalQQ",
     align: "center",
-    render: (v) => formatNumber(v, 2),
+    render: (v) => formatNumber(v, undefined, true),
   },
   {
     title: "Entregado Lps",

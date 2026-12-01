@@ -159,7 +159,7 @@ export default function ReporteCompradoresSalidas() {
           title: "QQ",
           dataIndex: "totalQQ",
           align: "right",
-          render: (_, r) => formatNumber(r.totalQQ),
+          render: (_, r) => formatNumber(r.totalQQ, undefined, true),
           onHeaderCell,
         },
         {
@@ -188,7 +188,7 @@ export default function ReporteCompradoresSalidas() {
           title: "QQ",
           dataIndex: "compraCantidadQQ",
           align: "right",
-          render: (_, r) => formatNumber(r.compraQQ),
+          render: (_, r) => formatNumber(r.compraQQ, undefined, true),
           onHeaderCell,
         },
         {
@@ -208,7 +208,7 @@ export default function ReporteCompradoresSalidas() {
           title: "QQ",
           dataIndex: "contratoCantidadQQ",
           align: "right",
-          render: (_, r) => formatNumber(r.contratoQQ),
+          render: (_, r) => formatNumber(r.contratoQQ, undefined, true),
           onHeaderCell,
         },
         {
@@ -230,7 +230,7 @@ export default function ReporteCompradoresSalidas() {
           title: "QQ",
           dataIndex: "salidaCantidadQQ",
           align: "right",
-          render: (_, r) => formatNumber(r.salidaQQ),
+          render: (_, r) => formatNumber(r.salidaQQ, undefined, true),
           onHeaderCell,
         },
         {
@@ -255,7 +255,7 @@ export default function ReporteCompradoresSalidas() {
           render: (_, r) => (
             <Text type={r.pendienteQQ > 0 ? "warning" : "secondary"}>
               {r.pendienteQQ > 0 ? "-" : ""}
-              {formatNumber(r.pendienteQQ)}
+              {formatNumber(r.pendienteQQ, undefined, true)}
             </Text>
           ),
           onHeaderCell,
@@ -277,11 +277,11 @@ export default function ReporteCompradoresSalidas() {
     { label: "Nombre", key: "nombre" },
 
     // Compras
-    { label: "Venta QQ", key: "compraQQ", render: (v) => formatNumber(v) },
+    { label: "Venta QQ", key: "compraQQ", render: (v) => formatNumber(v, undefined, true) },
     { label: "Venta Lps", key: "compraLps", render: (v) => formatNumber(v) },
 
     // Contratos
-    { label: "Contrato QQ", key: "contratoQQ", render: (v) => formatNumber(v) },
+    { label: "Contrato QQ", key: "contratoQQ", render: (v) => formatNumber(v, undefined, true) },
     {
       label: "Contrato Lps",
       key: "contratoLps",
@@ -308,7 +308,7 @@ export default function ReporteCompradoresSalidas() {
     },
 
     // Totales
-    { label: "Total QQ", key: "totalQQ", render: (v) => formatNumber(v) },
+    { label: "Total QQ", key: "totalQQ", render: (v) => formatNumber(v, undefined, true) },
     { label: "Total Lps", key: "totalLps", render: (v) => formatNumber(v) },
     { label: "Promedio", key: "promedio", render: (v) => formatNumber(v) },
   ];
@@ -405,7 +405,7 @@ export default function ReporteCompradoresSalidas() {
                   },
                   {
                     titulo: "Total Quintales",
-                    valor: formatNumber(estadisticas.totalQQ),
+                    valor: formatNumber(estadisticas.totalQQ, undefined, true),
                     prefix: "QQ.",
                     color: "#1F6B4A",
                   },

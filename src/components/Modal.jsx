@@ -25,7 +25,7 @@ export default function PreviewModal({
     if (!isNaN(numero)) {
       return numero.toLocaleString("en-US", {
         minimumFractionDigits: 2,
-        maximumFractionDigits: sinRedondeo ? 20 : 2,
+        maximumFractionDigits: sinRedondeo === true ? 6 : 2,
       });
     }
     return value;

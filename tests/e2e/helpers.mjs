@@ -1,4 +1,4 @@
-// Utilidades HTTP para las pruebas contra el servidor de desarrollo (que usa beneficioCafe_copia).
+// Utilidades HTTP para las pruebas contra el servidor de desarrollo (que usa B&D).
 // Crea roles y usuarios de prueba con contraseña aleatoria y los elimina al terminar.
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";

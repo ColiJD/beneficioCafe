@@ -139,7 +139,7 @@ export default function ReporteRegistroSalida() {
       title: "QQ",
       dataIndex: "salidaCantidadQQ",
       width: 120,
-      render: (val) => formatNumber(val),
+      render: (val) => formatNumber(val, undefined, true),
     },
     {
       title: "Precio",
@@ -287,7 +287,7 @@ export default function ReporteRegistroSalida() {
     {
       label: "Cantidad QQ",
       key: "salidaCantidadQQ",
-      render: (val) => formatNumber(val),
+      render: (val) => formatNumber(val, undefined, true),
     },
     {
       label: "Precio",

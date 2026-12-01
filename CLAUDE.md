@@ -6,10 +6,10 @@
 - Solo se permiten `SELECT`, `SHOW`, `DESCRIBE` y `EXPLAIN`.
 - Prohibido modificar o eliminar nada: nada de `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `TRUNCATE`, `CREATE`, migraciones ni `prisma db push`/`migrate`.
 
-## Base beneficioCafe_copia (desarrollo): lectura y escritura permitidas
+## Base B&D (desarrollo): lectura y escritura permitidas
 
-- Se puede escribir **solo** en `beneficioCafe_copia`, y únicamente cuando el usuario lo pida.
-- Antes de cada comando que escriba, verificar que la URL apunta a `beneficioCafe_copia` y nunca a `beneficioCafe` ni a `cafehenola2026`.
+- `B&D` es la base de desarrollo oficial (es la que apunta el `.env`). Se puede escribir **solo** en `B&D`, y únicamente cuando el usuario lo pida.
+- Antes de cada comando que escriba, verificar que la URL apunta a `B&D` y nunca a `beneficioCafe` ni a `cafehenola2026`.
 - Copiar datos de producción a desarrollo es solo lectura sobre producción: nunca escribir en `beneficioCafe`.
 
 ## Otras bases del servidor (`cafehenola2026`, etc.)
@@ -32,4 +32,4 @@
   - `src/lib/cosecha*.js`, `src/lib/prisma.js` (guarda de fechas), tablas `cosecha` → `tests/integracion/cosechas`.
   - Cálculos (`calculos`) → `tests/unit/calculos`.
   - Solo pantallas, PDFs, estilos o textos → no hay prueba automática: verificarlo a mano y decirlo.
-- Las pruebas HTTP (`tests/e2e`) tardan minutos y usan el servidor de desarrollo; si se cortan a la mitad quedan datos `QA_*` en `beneficioCafe_copia`: revisar y limpiar por ID exacto antes de repetir.
+- Las pruebas HTTP (`tests/e2e`) tardan minutos y usan el servidor de desarrollo; si se cortan a la mitad quedan datos `QA_*` en `B&D`: revisar y limpiar por ID exacto antes de repetir.

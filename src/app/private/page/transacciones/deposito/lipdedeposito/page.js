@@ -176,7 +176,7 @@ export default function ReporteLiquidacionDeposito() {
       title: "Cantidad QQ",
       dataIndex: "liqCatidadQQ",
       align: "right",
-      render: (val) => formatNumber(val),
+      render: (val) => formatNumber(val, undefined, true),
       width: 120,
     },
     {
@@ -382,7 +382,7 @@ export default function ReporteLiquidacionDeposito() {
                   },
                   {
                     titulo: "Total QQ",
-                    valor: estadisticas.totalQQ.toFixed(2),
+                    valor: formatNumber(estadisticas.totalQQ, undefined, true),
                     color: "#B54708",
                   },
                   {

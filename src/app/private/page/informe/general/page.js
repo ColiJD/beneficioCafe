@@ -160,7 +160,7 @@ export default function ResumenMovimientos() {
             key,
             align: "left",
             render: (v) =>
-              key.includes("Lps") ? `${formatNumber(v)}` : formatNumber(v),
+              key.includes("Lps") ? `${formatNumber(v)}` : formatNumber(v, undefined, true),
             onHeaderCell: () => ({
               style: { textAlign: "center" },
             }),
@@ -177,7 +177,7 @@ export default function ResumenMovimientos() {
             key,
             align: "left",
             render: (v) =>
-              key.includes("Lps") ? `${formatNumber(v)}` : formatNumber(v),
+              key.includes("Lps") ? `${formatNumber(v)}` : formatNumber(v, undefined, true),
             onHeaderCell: () => ({
               style: { textAlign: "center" },
             }),
@@ -217,7 +217,7 @@ export default function ResumenMovimientos() {
             key,
             align: "left",
             render: (v) =>
-              key.includes("Lps") ? `${formatNumber(v)}` : formatNumber(v),
+              key.includes("Lps") ? `${formatNumber(v)}` : formatNumber(v, undefined, true),
             onHeaderCell: () => ({
               style: { textAlign: "center" },
             }),

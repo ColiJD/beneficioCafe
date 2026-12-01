@@ -3,7 +3,7 @@ import { formatNumber } from "@/components/Formulario";
 import dayjs from "dayjs";
 
 // ----- Helpers -----
-const renderNumber = (v) => formatNumber(v, 2);
+const renderNumber = (v) => formatNumber(v, undefined, true); // QQ sin redondear
 const renderMoney = (v) => "L. " + formatNumber(v, 2);
 const renderDate = (v) => dayjs(v).format("DD/MM/YYYY");
 const renderTag = (v) => <Tag color={v === "Sí" ? "green" : "red"}>{v}</Tag>;
@@ -23,7 +23,7 @@ export const columnasPorTipo = {
       dataIndex: "totalQQPorLiquidar",
       align: "center",
       render: (v) => (
-        <span style={{ color: "orange" }}>{formatNumber(v, 2)}</span>
+        <span style={{ color: "orange" }}>{formatNumber(v, undefined, true)}</span>
       ),
     },
     {
@@ -76,7 +76,7 @@ export const columnasPorTipo = {
       dataIndex: "totalQQPorLiquidar",
       align: "center",
       render: (v) => (
-        <span style={{ color: "orange" }}>{formatNumber(v, 2)}</span>
+        <span style={{ color: "orange" }}>{formatNumber(v, undefined, true)}</span>
       ),
     },
 
@@ -249,7 +249,7 @@ export const columns = [
     align: "center",
     render: (v, record) =>
       record.tipo === "Contrato" || record.tipo === "ConfirmacionVenta"
-        ? formatNumber(v || 0, 2)
+        ? formatNumber(v || 0, undefined, true)
         : null,
   },
   {
@@ -257,7 +257,7 @@ export const columns = [
     dataIndex: "totalQQ",
     key: "totalQQ",
     align: "center",
-    render: (v) => formatNumber(v, 2),
+    render: (v) => formatNumber(v, undefined, true),
   },
   {
     title: "Entregado Lps",
