@@ -29,10 +29,10 @@ export function calcularCafeDesdeProducto(
     if (descuento) pesoNeto = Math.max(pesoNeto * (1 - descuento), 0);
   }
 
-  // Sin redondear ni truncar: se devuelven todos los decimales tal cual.
-  const oro = pesoNeto / factorOro;
-  const total = precioQQ * oro;
-  const retencion = oro * 0.96;
+  // Sin redondear: se corta a 2 decimales (lo que se muestra y lo único que se envía a la base).
+  const oro = truncarDosDecimalesSinRedondear(pesoNeto / factorOro);
+  const total = truncarDosDecimalesSinRedondear(precioQQ * oro);
+  const retencion = truncarDosDecimalesSinRedondear(oro * 0.96);
 
   return { oro, total, retencion };
 }

@@ -25,17 +25,20 @@ test("una compra guarda y devuelve el oro y la retención con 6 decimales", asyn
   assert.equal(Number(leida.compraRetencio), 0.99552);
 });
 
-test("el cálculo de oro no redondea y la retención es el 96 %", () => {
+test("el cálculo de oro corta a 2 decimales (sin redondear) y la retención es el 96 %", () => {
   const prod = { data: { tara: 5, descuento: 0, factorOro: 250 } };
   const r = calcularCafeDesdeProducto(256, 1, prod, 7200);
-  assert.equal(r.oro, (256 - 5) / 250);
-  assert.equal(r.retencion, r.oro * 0.96);
-  assert.equal(r.total, 7200 * r.oro);
+  assert.equal(r.oro, 1); // 1.004 -> 1.00
+  assert.equal(r.retencion, 0.96);
+  assert.equal(r.total, 7200);
+  assert.equal(calcularCafeDesdeProducto(259.5, 1, prod, 1).oro, 1.01); // 1.018 -> 1.01, no sube a 1.02
 });
 
-test("redondear del servidor conserva 6 decimales", () => {
-  assert.equal(redondear(1.037), 1.037);
-  assert.equal(redondear(0.9955199999999), 0.99552);
+test("redondear del servidor corta a 2 decimales sin redondear", () => {
+  assert.equal(redondear(1.037), 1.03);
+  assert.equal(redondear(0.99999), 0.99);
+  assert.equal(redondear(1.15), 1.15);
+  assert.equal(redondear(-1.239), -1.23);
 });
 
 test("REGRESIÓN datos: la retención de cada compra no supera su cantidad ni es negativa", async () => {

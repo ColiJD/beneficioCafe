@@ -7,17 +7,18 @@ import "react-phone-input-2/lib/style.css";
 import { usePathname } from "next/navigation";
 import usePermisos from "@/components/usePermisos";
 import { puedeEnRuta, puedeEnModulo } from "@/lib/modulos";
+import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 // Funciones de formato
-// sinRedondeo: muestra hasta 6 decimales (los que guarda la base), mínimo 2.
+// sinRedondeo: muestra solo 2 decimales pero cortados (1.239 -> 1.23), sin redondear.
 export const formatNumber = (num, type, sinRedondeo = false) => {
   if (num === "" || num === null || num === undefined) return "";
   const n = parseFloat(num.toString().replace(/,/g, ""));
   if (isNaN(n)) return "";
   if (type === "integer") return Math.round(n).toLocaleString("es-HN");
-  return n.toLocaleString("es-HN", {
+  return (sinRedondeo === true ? truncarDosDecimalesSinRedondear(n) : n).toLocaleString("es-HN", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: sinRedondeo === true ? 6 : 2,
+    maximumFractionDigits: 2,
   });
 };
 

@@ -92,9 +92,9 @@ test("descuento primero: (bruto×(1−d) − sacos×tara) / factor; sin la opci�
   const p = { data: { tara: 0.5, descuento: 0.51, factorOro: 120 } };
   const normal = calcularCafeDesdeProducto(1000, 10, p, 100);
   const primero = calcularCafeDesdeProducto(1000, 10, p, 100, true);
-  assert.equal(normal.oro, (1000 - 5) * 0.49 / 120);
+  assert.equal(normal.oro, truncarDosDecimalesSinRedondear((1000 - 5) * 0.49 / 120));
   assert.equal(calcularCafeDesdeProducto(1000, 10, p, 100, false).oro, normal.oro);
-  assert.ok(Math.abs(primero.oro - (1000 * 0.49 - 5) / 120) < 1e-12);
+  assert.equal(primero.oro, truncarDosDecimalesSinRedondear((1000 * 0.49 - 5) / 120));
   assert.ok(primero.oro < normal.oro, "descontar también los sacos da menos oro");
   assert.ok(Math.abs(primero.total - primero.oro * 100) < 1e-9);
 });
@@ -110,6 +110,7 @@ test("descuento primero: el peso bruto desde oro es la inversa en ambos órdenes
   const p = { data: { tara: 0.5, descuento: 0.51, factorOro: 120 } };
   for (const dp of [false, true]) {
     const { oro } = calcularCafeDesdeProducto(1000, 10, p, 1, dp);
-    assert.equal(calcularPesoBrutoDesdeOro(oro, 10, p, dp).pesoBruto, 1000, `descuentoPrimero=${dp}`);
+    const { pesoBruto } = calcularPesoBrutoDesdeOro(oro, 10, p, dp);
+    assert.equal(calcularCafeDesdeProducto(pesoBruto, 10, p, 1, dp).oro, oro, `descuentoPrimero=${dp}`);
   }
 });

@@ -24,8 +24,8 @@ test("una salida guarda la cantidad con 6 decimales y calcularPendientes la resp
   assert.equal(r.pend.pendiente, 4.000123);
 });
 
-test("redondear de salidas conserva 6 decimales", () => {
-  assert.equal(redondear(4.0001234999), 4.000123);
+test("redondear de salidas corta a 2 decimales sin redondear", () => {
+  assert.equal(redondear(4.0199), 4.01);
 });
 
 test("REGRESIÓN datos: lo liquidado de una salida no supera su cantidad", async () => {

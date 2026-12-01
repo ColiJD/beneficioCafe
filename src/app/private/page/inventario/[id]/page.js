@@ -156,7 +156,7 @@ export default function DetalleCafePage() {
       align: "right",
       render: (val, r) => (
         <Text strong style={{ fontSize: "15px", color: r.tipoMovimiento === "Entrada" ? "#1F6B4A" : "#8A4B1F" }}>
-          {r.tipoMovimiento === "Entrada" ? "+" : "-"} {Number(val).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+          {r.tipoMovimiento === "Entrada" ? "+" : "-"} {truncarDosDecimalesSinRedondear(Number(val)).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </Text>
       )
     }
