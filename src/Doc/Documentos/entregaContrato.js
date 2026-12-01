@@ -153,7 +153,7 @@ export const exportEntregaContrato = async (formState) => {
           },
           { content: cleanText(tipoCafe), styles: { textColor: rojo } },
           {
-            content: formatNumber(quintalesIngresados),
+            content: formatNumber(quintalesIngresados, undefined, true),
             styles: { textColor: rojo },
           },
           {

@@ -14,7 +14,7 @@ import { PDFComprobante } from "@/Doc/Documentos/generico";
 const MOD = "servicio-secado";
 const COLOR = { Recibido: "blue", Seco: "gold", Pagado: "green", Vendido: "green", Anulado: "default" };
 const L = (v) => `L. ${formatNumber(Number(v) || 0)}`;
-const qq = (v) => (v == null ? "—" : `${formatNumber(Number(v))} QQ`);
+const qq = (v) => (v == null ? "—" : `${formatNumber(Number(v), undefined, true)} QQ`);
 const dia = (f) => (f ? new Date(f).toLocaleDateString("es-HN", { timeZone: "America/Tegucigalpa" }) : "—");
 const oroPrevio = (prod, peso, sacos) => (prod ? Number(calcularCafeDesdeProducto(peso, sacos, { data: prod }, 0).oro) || 0 : 0);
 
@@ -28,6 +28,7 @@ async function pedir(url, metodo, cuerpo) {
 // Comprobante impreso (mismo formato de los demás comprobantes, dos copias por hoja).
 // El generador quita acentos, paréntesis y signos: los textos van simples y los montos ya formateados.
 const n2 = (v) => formatNumber(Number(v) || 0);
+const oroFmt = (v) => formatNumber(Number(v) || 0, undefined, true); // oro sin redondear en los recibos
 const dif = (s) => (s.oroSalida == null ? null : Number(s.oroSalida) - Number(s.oroEntrada));
 // Formas de pago usadas y su descripción (pago mixto: varias)
 const pagosDe = (s) => {
@@ -39,12 +40,12 @@ async function comprobante(s, compra) {
   // Minimalista: pocas filas y textos cortos para que quepa en media hoja (el total va también en letras)
   const filas = compra
     ? [
-        { nombre: "Compra Cafe Seco", cantidad: `${n2(compra.compraCantidadQQ)} QQ oro`, precioTxt: L(compra.compraPrecioQQ), totalTxt: L(compra.compraTotal) },
-        { nombre: "Menos secado", cantidad: `${n2(s.oroEntrada)} QQ oro`, precioTxt: L(s.tarifaQQ), totalTxt: `- ${L(s.cobro)}` },
+        { nombre: "Compra Cafe Seco", cantidad: `${oroFmt(compra.compraCantidadQQ)} QQ oro`, precioTxt: L(compra.compraPrecioQQ), totalTxt: L(compra.compraTotal) },
+        { nombre: "Menos secado", cantidad: `${oroFmt(s.oroEntrada)} QQ oro`, precioTxt: L(s.tarifaQQ), totalTxt: `- ${L(s.cobro)}` },
         { nombre: "TOTAL A PAGAR", cantidad: "", precioTxt: "", totalTxt: L(Number(compra.compraTotal) - Number(s.cobro)) },
       ]
     : [
-        { nombre: "Servicio de secado", cantidad: `${n2(s.oroEntrada)} QQ oro`, precioTxt: L(s.tarifaQQ), totalTxt: L(s.cobro) },
+        { nombre: "Servicio de secado", cantidad: `${oroFmt(s.oroEntrada)} QQ oro`, precioTxt: L(s.tarifaQQ), totalTxt: L(s.cobro) },
         { nombre: "TOTAL A PAGAR", cantidad: "", precioTxt: "", totalTxt: L(s.cobro) },
       ];
   await PDFComprobante({
@@ -392,7 +393,7 @@ export default function ServicioSecadoPage() {
               </Form.Item>
               <Form.Item name="observaciones" label="Observaciones"><Input maxLength={255} /></Form.Item>
               <Descriptions size="small" column={1} bordered>
-                <Descriptions.Item label="QQ oro a secar">{formatNumber(previoRecibir)}</Descriptions.Item>
+                <Descriptions.Item label="QQ oro a secar">{oroFmt(previoRecibir)}</Descriptions.Item>
                 <Descriptions.Item label={`Cobro (${L(tarifa?.tarifa)} / QQ oro)`}><b>{L(previoRecibir * (tarifa?.tarifa || 0))}</b></Descriptions.Item>
               </Descriptions>
             </>
@@ -413,7 +414,7 @@ export default function ServicioSecadoPage() {
           )}
           {modal?.tipo === "terminar" && (
             <>
-              <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`${s.cliente}: ${formatNumber(Number(s.oroEntrada))} QQ oro recibidos, cobro ${L(s.cobro)}`} />
+              <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`${s.cliente}: ${oroFmt(Number(s.oroEntrada))} QQ oro recibidos, cobro ${L(s.cobro)}`} />
               <Form.Item label="Producto resultante" extra={`El café que entró como ${s.producto} termina como Café Seco.`}>
                 <Input value="Cafe Seco" disabled />
               </Form.Item>
@@ -429,16 +430,16 @@ export default function ServicioSecadoPage() {
                   description="Revise el peso y los sacos. Si es correcto (café más o menos húmedo de lo normal), puede continuar." />
               )}
               <Descriptions size="small" column={1} bordered>
-                <Descriptions.Item label="QQ oro secos (destarado)"><b>{formatNumber(previoTerminar)}</b></Descriptions.Item>
-                <Descriptions.Item label="Diferencia con lo estimado">{previoTerminar ? `${previoTerminar - Number(s.oroEntrada) >= 0 ? "+" : "−"}${formatNumber(Math.abs(previoTerminar - Number(s.oroEntrada)))} QQ oro` : "—"}</Descriptions.Item>
+                <Descriptions.Item label="QQ oro secos (destarado)"><b>{oroFmt(previoTerminar)}</b></Descriptions.Item>
+                <Descriptions.Item label="Diferencia con lo estimado">{previoTerminar ? `${previoTerminar - Number(s.oroEntrada) >= 0 ? "+" : "−"}${oroFmt(Math.abs(previoTerminar - Number(s.oroEntrada)))} QQ oro` : "—"}</Descriptions.Item>
               </Descriptions>
             </>
           )}
           {modal?.tipo === "vender" && (
             <>
-              <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`${s.cliente}: ${formatNumber(Number(s.oroSalida))} QQ oro de ${s.productoSeco} secos`} description="Se registra como compra directa (entra al inventario) y al pago se le descuenta el cobro del secado. Lo que no se compre se entrega al cliente." />
+              <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`${s.cliente}: ${oroFmt(Number(s.oroSalida))} QQ oro de ${s.productoSeco} secos`} description="Se registra como compra directa (entra al inventario) y al pago se le descuenta el cobro del secado. Lo que no se compre se entrega al cliente." />
               <Space wrap>
-                <Form.Item name="qq" label="QQ oro a comprar" rules={[{ required: true, message: "Ingrese la cantidad" }, { validator: (_, v) => (v > 0 && v <= Number(s.oroSalida) ? Promise.resolve() : Promise.reject(new Error(`Entre 0.01 y ${formatNumber(Number(s.oroSalida))}`))) }]}>
+                <Form.Item name="qq" label="QQ oro a comprar" rules={[{ required: true, message: "Ingrese la cantidad" }, { validator: (_, v) => (v > 0 && v <= Number(s.oroSalida) ? Promise.resolve() : Promise.reject(new Error(`Entre 0.01 y ${oroFmt(Number(s.oroSalida))}`))) }]}>
                   <InputNumber min={0.01} max={Number(s.oroSalida)} step={0.01} style={{ width: 160 }} />
                 </Form.Item>
                 <Form.Item name="precioQQ" label="Precio por QQ oro (L)" rules={[{ required: true, message: "Ingrese el precio" }]}><InputNumber min={0.01} style={{ width: 170 }} /></Form.Item>
@@ -447,7 +448,7 @@ export default function ServicioSecadoPage() {
                 <Descriptions.Item label="Total de la compra">{L(totalVenta)}</Descriptions.Item>
                 <Descriptions.Item label="Menos cobro del secado">− {L(s.cobro)}</Descriptions.Item>
                 <Descriptions.Item label="Neto a pagar al cliente"><b>{L(totalVenta - Number(s.cobro))}</b></Descriptions.Item>
-                <Descriptions.Item label="Se entrega al cliente">{formatNumber(Math.max(Number(s.oroSalida) - (Number(valores.qq) || 0), 0))} QQ oro</Descriptions.Item>
+                <Descriptions.Item label="Se entrega al cliente">{oroFmt(Math.max(Number(s.oroSalida) - (Number(valores.qq) || 0), 0))} QQ oro</Descriptions.Item>
               </Descriptions>
               {netoVenta > 0 && <div style={{ marginTop: 12 }}><p style={{ margin: "0 0 8px", fontWeight: 600 }}>Pago al cliente: {L(netoVenta)}</p><BloquePagos monto={netoVenta} valores={valores} entra={false} form={form} /></div>}
             </>

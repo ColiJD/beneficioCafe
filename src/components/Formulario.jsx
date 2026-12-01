@@ -9,7 +9,7 @@ import usePermisos from "@/components/usePermisos";
 import { puedeEnRuta, puedeEnModulo } from "@/lib/modulos";
 
 // Funciones de formato
-// sinRedondeo: muestra todos los decimales del número (mínimo 2), sin redondear.
+// sinRedondeo: muestra hasta 6 decimales (los que guarda la base), mínimo 2.
 export const formatNumber = (num, type, sinRedondeo = false) => {
   if (num === "" || num === null || num === undefined) return "";
   const n = parseFloat(num.toString().replace(/,/g, ""));
@@ -17,7 +17,7 @@ export const formatNumber = (num, type, sinRedondeo = false) => {
   if (type === "integer") return Math.round(n).toLocaleString("es-HN");
   return n.toLocaleString("es-HN", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: sinRedondeo ? 20 : 2,
+    maximumFractionDigits: sinRedondeo === true ? 6 : 2,
   });
 };
 

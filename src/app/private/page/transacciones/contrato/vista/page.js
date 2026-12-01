@@ -116,7 +116,7 @@ export default function ReporteContratosPendientes() {
       title: "Cantidad Total (QQ)",
       dataIndex: "totalCantidadContrato",
       align: "right",
-      render: (_, r) => <Text>{formatNumber(r.totalCantidadContrato)}</Text>,
+      render: (_, r) => <Text>{formatNumber(r.totalCantidadContrato, undefined, true)}</Text>,
     },
     {
       title: "Total Contratos (Lps)",
@@ -133,7 +133,7 @@ export default function ReporteContratosPendientes() {
           strong
           style={{ color: r.totalPendienteQQ > 0 ? "#B54708" : "#1F6B4A" }}
         >
-          {formatNumber(r.totalPendienteQQ)}
+          {formatNumber(r.totalPendienteQQ, undefined, true)}
         </Text>
       ),
     },
@@ -161,7 +161,7 @@ export default function ReporteContratosPendientes() {
       title: "Cantidad (QQ)",
       dataIndex: "cantidadContrato",
       align: "right",
-      render: (_, r) => <Text>{formatNumber(r.cantidadContrato)}</Text>,
+      render: (_, r) => <Text>{formatNumber(r.cantidadContrato, undefined, true)}</Text>,
     },
     {
       title: "Precio (Lps)",
@@ -179,7 +179,7 @@ export default function ReporteContratosPendientes() {
       title: "Entradas (QQ)",
       dataIndex: "entradas",
       align: "right",
-      render: (_, r) => <Text>{formatNumber(r.entradas)}</Text>,
+      render: (_, r) => <Text>{formatNumber(r.entradas, undefined, true)}</Text>,
     },
     {
       title: "Total Entregado (Lps)",
@@ -193,7 +193,7 @@ export default function ReporteContratosPendientes() {
       align: "right",
       render: (_, r) => (
         <Text strong style={{ color: r.pendiente > 0 ? "#B54708" : "#1F6B4A" }}>
-          {formatNumber(r.pendiente)}
+          {formatNumber(r.pendiente, undefined, true)}
         </Text>
       ),
     },
@@ -320,7 +320,7 @@ export default function ReporteContratosPendientes() {
                 data={[
                   {
                     titulo: "Total Pendiente (QQ)",
-                    valor: formatNumber(estadisticas.totalPendienteQQ),
+                    valor: formatNumber(estadisticas.totalPendienteQQ, undefined, true),
                     prefix: "QQ.",
                     color: "#B54708",
                   },

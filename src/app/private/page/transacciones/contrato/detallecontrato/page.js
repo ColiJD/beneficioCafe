@@ -173,7 +173,7 @@ export default function Reportedetallecontrato() {
       title: "Cantidad QQ",
       dataIndex: "cantidadQQ",
       align: "right",
-      render: (v) => <Text>{v.toFixed(2)}</Text>,
+      render: (v) => <Text>{Number(v).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</Text>,
     },
     {
       title: "Precio QQ (Lps)",

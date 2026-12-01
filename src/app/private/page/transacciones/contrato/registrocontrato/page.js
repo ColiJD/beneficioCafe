@@ -99,7 +99,7 @@ export default function ReporteRegistroContrato() {
       title: "Cantidad QQ",
       dataIndex: "cantidadQQ",
       align: "right",
-      render: (val) => <Text>{val.toFixed(2)}</Text>,
+      render: (val) => <Text>{Number(val).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</Text>,
     },
     {
       title: "Precio (Lps)",
@@ -118,7 +118,7 @@ export default function ReporteRegistroContrato() {
       title: "Retención QQ",
       dataIndex: "retencionQQ",
       align: "right",
-      render: (val) => <Text>{val.toFixed(2)}</Text>,
+      render: (val) => <Text>{Number(val).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</Text>,
     },
     {
       title: "Estado",

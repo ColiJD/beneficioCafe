@@ -155,7 +155,7 @@ export const exportCompraDirecta = async (formState) => {
     //Tabla de productos
     const bodyProductos = productos.map((p) => [
       { content: cleanText(p.nombre), styles: { textColor: rojo } },
-      { content: p.cantidad === "" ? "" : formatNumber(p.cantidad), styles: { textColor: rojo } },
+      { content: p.cantidad === "" ? "" : formatNumber(p.cantidad, undefined, true), styles: { textColor: rojo } },
       {
         content: p.precio === "" ? "" : `L. ${formatNumber(p.precio)}`,
         styles: { textColor: rojo },

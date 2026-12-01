@@ -157,7 +157,7 @@ export const exportDeposito = async (formState) => {
     startY += 15;
     const bodyProductos = productos.map((p) => [
       { content: cleanText(p.nombre), styles: { textColor: rojo } },
-      { content: formatNumber(p.cantidad), styles: { textColor: rojo } },
+      { content: formatNumber(p.cantidad, undefined, true), styles: { textColor: rojo } },
     ]);
 
     autoTable(doc, {

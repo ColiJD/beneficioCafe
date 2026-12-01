@@ -123,7 +123,7 @@ export const exportLiquidacionDeposito = async (formState) => {
         [
           { content: cleanText(tipoCafe), styles: { textColor: rojo } },
           {
-            content: formatNumber(cantidadLiquidar),
+            content: formatNumber(cantidadLiquidar, undefined, true),
             styles: { textColor: rojo },
           },
           {

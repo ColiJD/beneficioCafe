@@ -1,7 +1,7 @@
 # Informe de pruebas — belagos
 
 **Fecha:** 2026-11-05
-**Base:** `beneficioCafe_copia` (desarrollo). Las pruebas abortan si `DATABASE_URL` apunta a otra base (`tests/setup/db.mjs`).
+**Base:** `B&D` (desarrollo). Las pruebas abortan si `DATABASE_URL` apunta a otra base (`tests/setup/db.mjs`).
 **Herramienta:** el runner de pruebas que trae Node (`node --test`). No se agregó ninguna dependencia.
 
 ## Cómo correrlas

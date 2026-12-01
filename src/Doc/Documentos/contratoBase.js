@@ -56,7 +56,7 @@ export const generarContrato = async (tipo, formState) => {
   const cliente = formState?.cliente?.label || formState?.comprador?.label || (tipo === "compra" ? "Productor" : "Comprador");
   // La lista de productos agrega "(Dispo: …)" al nombre: no va en el contrato.
   const producto = (formState?.producto?.label || "Producto").replace(/ *[(]Dispo.*$/i, "");
-  const cantidadQQ = formatNumber(formState?.contratoCantidadQQ || 0);
+  const cantidadQQ = formatNumber(formState?.contratoCantidadQQ || 0, undefined, true);
   const precioQQ = formatNumber(formState?.contratoPrecio || 0);
   const totalLps = formatNumber(formState?.contratoTotalLps || 0);
   const descripcion = formState?.contratoDescripcion || "";

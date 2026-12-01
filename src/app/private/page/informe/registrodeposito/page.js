@@ -171,7 +171,7 @@ export default function ReporteRegistroDeposito() {
         const cantidad = editValues?.cantidadQQ ?? detalle.cantidadQQ;
         const retencion = cantidad * 0.96; // 4%
 
-        return `${formatNumber(retencion)}`;
+        return `${formatNumber(retencion, undefined, true)}`;
       },
     },
     {
@@ -245,13 +245,13 @@ export default function ReporteRegistroDeposito() {
       title: "Depósito QQ",
       dataIndex: "cantidadQQ",
       width: 120,
-      render: (val) => <Text>{formatNumber(val)}</Text>,
+      render: (val) => <Text>{formatNumber(val, undefined, true)}</Text>,
     },
     {
       title: "Retención QQ",
       dataIndex: "retencionQQ",
       width: 120,
-      render: (val) => <Text>{formatNumber(val)}</Text>,
+      render: (val) => <Text>{formatNumber(val, undefined, true)}</Text>,
     },
     {
       title: "Estado",

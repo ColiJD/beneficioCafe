@@ -165,7 +165,7 @@ export const exportVentaDirecta = async (formState) => {
 
     const bodyProductos = productos.map((p) => [
       { content: cleanText(p.nombre), styles: { textColor: rojo } },
-      { content: formatNumber(p.cantidad), styles: { textColor: rojo } },
+      { content: formatNumber(p.cantidad, undefined, true), styles: { textColor: rojo } },
       {
         content: `L. ${formatNumber(p.precio)}`,
         styles: { textColor: rojo },
