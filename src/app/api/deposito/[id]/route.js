@@ -84,7 +84,7 @@ export async function PUT(request, { params }) {
     }
 
     // ✅ Usar los nombres que envía el front
-    const { cantidadQQ, observaciones } = await request.json();
+    const { cantidadQQ, observaciones, pesoBrutoLb } = await request.json();
 
     if (cantidadQQ === undefined || observaciones === undefined) {
       return Response.json({ error: "Faltan datos obligatorios" }, { status: 400 });
@@ -125,6 +125,10 @@ export async function PUT(request, { params }) {
           depositoDescripcion: observaciones || "",
           depositoRetencionQQ: cantidad * 0.96,
           depositoFecha: new Date(),
+          // si cambia el oro sin libras nuevas, las libras guardadas ya no corresponden: se borran
+          ...(Number(pesoBrutoLb) > 0
+            ? { depositoPesoBrutoLb: Number(pesoBrutoLb), depositoPesoEstimado: false }
+            : cantidad !== Number(depositoOriginal.depositoCantidadQQ) && { depositoPesoBrutoLb: null, depositoPesoEstimado: false }),
         },
       });
 

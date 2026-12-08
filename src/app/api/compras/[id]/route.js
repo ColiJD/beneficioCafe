@@ -73,6 +73,10 @@ export async function PUT(request, { params }) {
       compraTotal,
       compraTotalSacos,
       compraRetencio,
+      compraPesoBrutoLb,
+      compraPorcDano,
+      compraDescuentoPrimero,
+      compraRebajaUva,
       compraFlete,
       compraAbono,
       compraAbonoTipo,
@@ -150,6 +154,12 @@ export async function PUT(request, { params }) {
           compraTotalSacos: cantidadSacosNueva,
           compraRetencio: compraRetencio ? parseFloat(compraRetencio) : 0,
           ...(flete !== undefined && { compraFlete: flete }),
+          // las ventas que usan esta ruta no mandan estos campos y no se tocan
+          ...(compraPorcDano !== undefined && { compraPorcDano: Number(compraPorcDano) || 0 }),
+          ...(compraDescuentoPrimero !== undefined && { compraDescuentoPrimero: compraDescuentoPrimero === true }),
+          ...(compraRebajaUva !== undefined && { compraRebajaUva: Number(compraRebajaUva) || 0 }),
+          // al guardar con libras reales, la compra deja de ser estimada
+          ...(Number(compraPesoBrutoLb) > 0 && { compraPesoBrutoLb: Number(compraPesoBrutoLb), compraPesoEstimado: false }),
           compraEn,
           compraDescripcion: compraDescripcion || "",
         },

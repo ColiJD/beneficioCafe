@@ -158,7 +158,7 @@ export async function PUT(request, { params }) {
       return Response.json({ error: "ID de entrega inválido" }, { status: 400 });
     }
 
-    const { contratoID, cantidadQQ, observaciones } = await request.json();
+    const { contratoID, cantidadQQ, observaciones, pesoBrutoLb } = await request.json();
     const cantidadNueva = Number(cantidadQQ);
 
     if (!contratoID || !(cantidadNueva > 0) || observaciones === undefined) {
@@ -197,7 +197,13 @@ export async function PUT(request, { params }) {
 
       const entregaActualizada = await tx.detallecontrato.update({
         where: { detalleID },
-        data: { cantidadQQ: cantidadNueva, observaciones: observaciones || null, fecha: new Date() },
+        data: {
+          cantidadQQ: cantidadNueva, observaciones: observaciones || null, fecha: new Date(),
+          // si cambia el oro sin libras nuevas, las libras guardadas ya no corresponden: se borran
+          ...(Number(pesoBrutoLb) > 0
+            ? { pesoBrutoLb: Number(pesoBrutoLb), pesoEstimado: false }
+            : cantidadNueva !== Number(entregaOriginal.cantidadQQ) && { pesoBrutoLb: null, pesoEstimado: false }),
+        },
       });
 
       const diferenciaQQ = redondear(cantidadNueva - Number(entregaOriginal.cantidadQQ));

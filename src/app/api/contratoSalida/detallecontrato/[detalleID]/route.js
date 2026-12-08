@@ -189,7 +189,7 @@ export async function PUT(request, { params }) {
       );
     }
 
-    const { contratoID, cantidadQQ, observaciones } = await request.json();
+    const { contratoID, cantidadQQ, observaciones, pesoBrutoLb } = await request.json();
 
     if (!contratoID || !cantidadQQ || observaciones === undefined) {
       return Response.json(
@@ -287,6 +287,10 @@ export async function PUT(request, { params }) {
           cantidadQQ: cantidadNueva,
           observaciones: observaciones || null,
           fecha: new Date(),
+          // si cambia el oro sin libras nuevas, las libras guardadas ya no corresponden: se borran
+          ...(Number(pesoBrutoLb) > 0
+            ? { pesoBrutoLb: Number(pesoBrutoLb) }
+            : cantidadNueva !== Number(entregaOriginal.cantidadQQ) && { pesoBrutoLb: null }),
         },
       });
 

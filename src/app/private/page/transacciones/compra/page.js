@@ -254,6 +254,10 @@ export default function CompraForm({ compraId }) {
       compraRetencio: parseFloat(compraRetencio),
       compraTotal: parseFloat(compraTotal),
       compraFlete: parseFloat(compraFlete) || 0,
+      compraPesoBrutoLb: parseFloat(compraCantidadQQ) || null, // libras reales digitadas (compraCantidadQQ es el campo Peso Bruto)
+      compraPorcDano: parseFloat(compraPorcDano) || 0,
+      compraDescuentoPrimero: usaDescuentoPrimero,
+      compraRebajaUva,
       // al editar, con los campos de abono visibles se manda siempre (0 = quitar el abono); sin ellos, el abono no se toca
       ...(opcionesDeuda.length > 0 && (compraId || abonoNum > 0) && { compraAbono: abonoNum, compraAbonoTipo: abonoNum > 0 ? tipoAbono : null }),
       compraEn: compraEn || "Compra Directa",
@@ -582,6 +586,8 @@ export default function CompraForm({ compraId }) {
         setCompraPrecioQQ(data.compraPrecioQQ);
 
         setCompraTotalSacos(data.compraTotalSacos);
+        setCompraPorcDano(Number(data.compraPorcDano) || 0);
+        setDescuentoPrimero(data.compraDescuentoPrimero === true);
         setCompraDescripcion(data.compraDescripcion);
         setCompraFlete(Number(data.compraFlete) > 0 ? data.compraFlete : "");
         setCompraTotal(data.compraTotal);
@@ -593,9 +599,10 @@ export default function CompraForm({ compraId }) {
           data.compraCantidadQQ,
           data.compraTotalSacos,
           productoMatch || { data: {} },
-          usaDescuentoPrimero,
+          data.compraDescuentoPrimero === true,
         );
-        setCompraCantidadQQ(pesoBruto.pesoBruto);
+        // si la compra guardó sus libras reales se usan; si no, queda la reconstrucción desde el oro
+        setCompraCantidadQQ(data.compraPesoBrutoLb != null && !data.compraPesoEstimado ? Number(data.compraPesoBrutoLb) : pesoBruto.pesoBruto);
       } catch (err) {
         console.error(err);
         messageApi.error("Error cargando la compra para edición");

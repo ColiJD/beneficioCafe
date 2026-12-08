@@ -21,6 +21,8 @@ export async function POST(request) {
       depositoEn,
       depositoDescripcion,
       depositoRetencion,
+      depositoPesoBrutoLb,
+      depositoDescuentoPrimero,
     } = body;
 
     // 🔹 Validaciones básicas
@@ -78,6 +80,8 @@ export async function POST(request) {
         depositoEn,
         depositoDescripcion: depositoDescripcion || "",
         estado: "Pendiente",
+        depositoPesoBrutoLb: Number(depositoPesoBrutoLb) > 0 ? Number(depositoPesoBrutoLb) : null,
+        depositoDescuentoPrimero: depositoDescuentoPrimero === true,
         depositoRetencionQQ: depositoRetencion
           ? parseFloat(depositoRetencion)
           : 0,

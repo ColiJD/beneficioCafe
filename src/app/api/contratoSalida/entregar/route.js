@@ -21,6 +21,7 @@ export async function POST(request) {
       cantidadQQ,
       precioQQ,
       totalSacos,
+      pesoBrutoLb,
       descripcion,
     } = await request.json();
 
@@ -97,6 +98,7 @@ export async function POST(request) {
           tipoMovimiento: "Salida",
           fecha: new Date(),
           observaciones: descripcion || null,
+          pesoBrutoLb: Number(pesoBrutoLb) > 0 ? Number(pesoBrutoLb) : null,
         },
       });
 

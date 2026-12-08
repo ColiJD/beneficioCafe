@@ -252,6 +252,7 @@ export default function VentaForm({ compraId }) {
         parseFloat(producto?.data?.tara || "0") === 0
           ? 0
           : Number(ventaTotalSacos) || 0,
+      compraPesoBrutoLb: parseFloat(ventaCantidadQQ) || null, // libras reales digitadas (ventaCantidadQQ es el campo Peso Bruto)
       compraPrecioQQ: Number(ventaPrecioQQ) || 0,
       compraTotal: Number(ventaTotal) || 0,
       compraDescripcion: ventaDescripcion || "",
@@ -374,7 +375,8 @@ export default function VentaForm({ compraId }) {
           data.compraTotalSacos,
           productoMatch,
         );
-        setVentaCantidadQQ(pesoBruto.pesoBruto);
+        // si la venta guardó sus libras reales se usan; si no, queda la reconstrucción desde el oro
+        setVentaCantidadQQ(data.compraPesoBrutoLb != null && !data.compraPesoEstimado ? Number(data.compraPesoBrutoLb) : pesoBruto.pesoBruto);
       } catch (err) {
         console.error(err);
         messageApi.error("Error cargando la venta");

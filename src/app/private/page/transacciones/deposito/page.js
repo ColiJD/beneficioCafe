@@ -149,6 +149,8 @@ export default function FormDeposito({ clienteInicial = null, embebido = false, 
       clienteID: cliente.value,
       depositoTipoCafe: producto.value,
       depositoCantidadQQ: parseFloat(depositoCantidadQQ),
+      depositoPesoBrutoLb: parseFloat(pesoBruto) || null, // libras reales digitadas
+      depositoDescuentoPrimero: usaDescuentoPrimero,
       depositoTotalSacos:
         producto?.data?.productName === "Cafe Lata"
           ? 1

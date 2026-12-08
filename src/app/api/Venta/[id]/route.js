@@ -26,6 +26,7 @@ export async function PUT(request, { params }) {
       compraTipoCafe,
       compraCantidadQQ,
       compraTotalSacos,
+      compraPesoBrutoLb,
       compraPrecioQQ,
       compraTotal,
       compraDescripcion,
@@ -63,6 +64,10 @@ export async function PUT(request, { params }) {
           compraTipoCafe: productoNuevo,
           compraCantidadQQ: new Prisma.Decimal(cantidadQQNueva),
           compraTotalSacos: new Prisma.Decimal(cantidadSacosNueva),
+          // si cambia el oro sin libras nuevas, las libras guardadas ya no corresponden: se borran
+          ...(Number(compraPesoBrutoLb) > 0
+            ? { compraPesoBrutoLb: Number(compraPesoBrutoLb), compraPesoEstimado: false }
+            : cantidadQQNueva !== qqAnterior && { compraPesoBrutoLb: null, compraPesoEstimado: false }),
           compraPrecioQQ: new Prisma.Decimal(precioQQ),
           compraTotal: new Prisma.Decimal(totalCompra),
           compraDescripcion: compraDescripcion || "",
