@@ -10,6 +10,7 @@ import {
   esAnulado,
   moverInventario,
   movimientoOriginal,
+  pesoMov,
   respuestaError,
   TX_ESPERA,
 } from "@/lib/inventarioMov";
@@ -38,6 +39,7 @@ export async function DELETE(req, { params }) {
         registro.compraTipoCafe,
         signo * Number(movimiento.cantidadQQ),
         signo * Number(movimiento.cantidadSacos || 0),
+        movimiento.pesoBrutoLb != null ? signo * Number(movimiento.pesoBrutoLb) : undefined,
       );
 
       await tx.movimientoinventario.update({
@@ -73,6 +75,10 @@ export async function PUT(request, { params }) {
       compraTotal,
       compraTotalSacos,
       compraRetencio,
+      compraPesoBrutoLb,
+      compraPorcDano,
+      compraDescuentoPrimero,
+      compraRebajaUva,
       compraFlete,
       compraAbono,
       compraAbonoTipo,
@@ -150,10 +156,26 @@ export async function PUT(request, { params }) {
           compraTotalSacos: cantidadSacosNueva,
           compraRetencio: compraRetencio ? parseFloat(compraRetencio) : 0,
           ...(flete !== undefined && { compraFlete: flete }),
+          // las ventas que usan esta ruta no mandan estos campos y no se tocan
+          ...(compraPorcDano !== undefined && { compraPorcDano: Number(compraPorcDano) || 0 }),
+          ...(compraDescuentoPrimero !== undefined && { compraDescuentoPrimero: compraDescuentoPrimero === true }),
+          ...(compraRebajaUva !== undefined && { compraRebajaUva: Number(compraRebajaUva) || 0 }),
+          // con libras distintas a las estimadas la compra pasa a tener peso real; si son las mismas (la pantalla las reenvía al editar otro dato) sigue estimada
+          ...(Number(compraPesoBrutoLb) > 0 && {
+            compraPesoBrutoLb: Number(compraPesoBrutoLb),
+            compraPesoEstimado: compraExistente.compraPesoEstimado && Math.abs(Number(compraPesoBrutoLb) - Number(compraExistente.compraPesoBrutoLb)) < 0.05,
+          }),
           compraEn,
           compraDescripcion: compraDescripcion || "",
         },
       });
+
+      // Libras del movimiento: las anteriores salen del movimiento guardado; las nuevas, de la compra ya actualizada
+      const movimiento = await movimientoOriginal(tx, refs(compraId));
+      const lbAnterior = movimiento?.pesoBrutoLb != null
+        ? Number(movimiento.pesoBrutoLb)
+        : (await pesoMov(tx, productoAnterior, qqAnterior, sacosAnterior, compraExistente.compraPesoBrutoLb)).pesoBrutoLb;
+      const peso = await pesoMov(tx, productoNuevo, cantidadQQNueva, cantidadSacosNueva, compraActualizada.compraPesoBrutoLb);
 
       // Inventario: mismo producto = diferencia; otro producto = revertir el anterior y aplicar el nuevo
       let inventario;
@@ -163,13 +185,13 @@ export async function PUT(request, { params }) {
           productoNuevo,
           signo * (cantidadQQNueva - qqAnterior),
           signo * (cantidadSacosNueva - sacosAnterior),
+          signo * (peso.pesoBrutoLb - lbAnterior),
         );
       } else {
-        await moverInventario(tx, productoAnterior, -signo * qqAnterior, -signo * sacosAnterior);
-        inventario = await moverInventario(tx, productoNuevo, signo * cantidadQQNueva, signo * cantidadSacosNueva);
+        await moverInventario(tx, productoAnterior, -signo * qqAnterior, -signo * sacosAnterior, -signo * lbAnterior);
+        inventario = await moverInventario(tx, productoNuevo, signo * cantidadQQNueva, signo * cantidadSacosNueva, signo * peso.pesoBrutoLb);
       }
 
-      const movimiento = await movimientoOriginal(tx, refs(compraId));
       if (movimiento) {
         await tx.movimientoinventario.update({
           where: { movimientoID: movimiento.movimientoID },
@@ -177,6 +199,7 @@ export async function PUT(request, { params }) {
             inventarioClienteID: inventario.inventarioClienteID,
             cantidadQQ: cantidadQQNueva,
             cantidadSacos: cantidadSacosNueva,
+            ...peso,
             nota: "Compra actualizada",
           },
         });

@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 import { checkRole } from "@/lib/checkRole";
-import { ErrorNegocio, bloquearContrato, moverInventario, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { ErrorNegocio, bloquearContrato, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 export async function POST(request) {
   // 🔹 Verificar rol usando el request correcto
@@ -21,6 +21,7 @@ export async function POST(request) {
       cantidadQQ,
       precioQQ,
       totalSacos,
+      pesoBrutoLb,
       descripcion,
     } = await request.json();
 
@@ -68,10 +69,13 @@ export async function POST(request) {
       // 🔹 Deducción de Inventario (Global por Producto)
       // Buscamos el registro de inventario específico para el tipo de café del contrato
       // Resta solo si el saldo alcanza en ese momento (otra transacción pudo entrar en paralelo)
+      const peso = await pesoMov(tx, contrato.contratoTipoCafe || tipoCafe, Number(cantidadQQ), Number(totalSacos) || 0, pesoBrutoLb);
       const inventario = await moverInventario(
         tx,
         contrato.contratoTipoCafe || tipoCafe,
         -Number(cantidadQQ),
+        0,
+        -peso.pesoBrutoLb,
       );
 
       // Registrar movimiento de inventario
@@ -82,6 +86,7 @@ export async function POST(request) {
           referenciaTipo: "Entrega Contrato Salida",
           referenciaID: Number(contratoID), // Enlazamos al Contrato
           cantidadQQ: Number(cantidadQQ),
+          ...peso,
           nota: `Entrega de contrato #${contratoID} (Producto: ${
             contrato.contratoTipoCafe || tipoCafe
           })`,
@@ -97,6 +102,8 @@ export async function POST(request) {
           tipoMovimiento: "Salida",
           fecha: new Date(),
           observaciones: descripcion || null,
+          pesoBrutoLb: Number(pesoBrutoLb) > 0 ? Number(pesoBrutoLb) : null,
+          totalSacos: Number(totalSacos) || 0,
         },
       });
 

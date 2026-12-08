@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { moverInventario, redondear, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { moverInventario, pesoMov, redondear, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 // Inventario inicial: suma existencia a un producto sin crear una compra,
 // así no se alteran los reportes de compras, pagos ni anticipos.
@@ -10,7 +10,7 @@ export async function POST(req) {
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
 
   try {
-    const { productoID, cantidadQQ, nota } = await req.json();
+    const { productoID, cantidadQQ, pesoBrutoLb, nota } = await req.json();
 
     const idProducto = Number(productoID);
     const cantidad = redondear(cantidadQQ);
@@ -30,7 +30,8 @@ export async function POST(req) {
     }
 
     await prisma.$transaction(async (tx) => {
-      const inventario = await moverInventario(tx, idProducto, cantidad);
+      const peso = await pesoMov(tx, idProducto, cantidad, 0, pesoBrutoLb); // libras digitadas (reales) o, si no vienen, estimadas desde el oro
+      const inventario = await moverInventario(tx, idProducto, cantidad, 0, peso.pesoBrutoLb);
       await tx.movimientoinventario.create({
         data: {
           inventarioClienteID: inventario.inventarioClienteID,
@@ -38,6 +39,7 @@ export async function POST(req) {
           referenciaTipo: "Inventario inicial",
           cantidadQQ: cantidad,
           cantidadSacos: 0,
+          ...peso,
           nota: (nota?.trim() || `Inventario inicial de ${producto.productName}`).slice(0, 200),
         },
       });
@@ -67,6 +69,8 @@ export async function GET(req) {
         productoID: m.inventariocliente.productoID,
         productName: m.inventariocliente.producto?.productName ?? "Desconocido",
         cantidadQQ: Number(m.cantidadQQ),
+        pesoBrutoLb: m.pesoBrutoLb != null ? Number(m.pesoBrutoLb) : null,
+        pesoEstimado: m.pesoEstimado,
         nota: m.nota,
       })),
     );

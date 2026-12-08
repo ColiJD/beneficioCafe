@@ -19,6 +19,8 @@ export default function ConvertirCafe() {
   const [fromProducto, setFromProducto] = useState(null);
   const [toProducto, setToProducto] = useState(null);
   const [cantidadQQ, setCantidadQQ] = useState("");
+  const [librasSalen, setLibrasSalen] = useState("");
+  const [librasEntran, setLibrasEntran] = useState("");
   const [nota, setNota] = useState("");
 
   const [errors, setErrors] = useState({});
@@ -83,6 +85,9 @@ export default function ConvertirCafe() {
       fromProductID: fromProducto.value,
       toProductID: toProducto.value,
       cantidadQQ,
+      // opcionales: si se dejan vacías, el servidor las estima desde el oro de cada producto
+      pesoSalidaLb: parseFloat(librasSalen) || undefined,
+      pesoEntradaLb: parseFloat(librasEntran) || undefined,
       nota,
     };
 
@@ -104,6 +109,8 @@ export default function ConvertirCafe() {
           setNota,
           setErrors,
         });
+        setLibrasSalen("");
+        setLibrasEntran("");
       } else {
         messageApi.error(data.error || "Error en la conversión");
       }
@@ -134,6 +141,12 @@ export default function ConvertirCafe() {
       error: errors.cantidadQQ,
     },
     {
+      label: "Libras que salen del origen (opcional)",
+      value: librasSalen,
+      setter: setLibrasSalen,
+      type: "Float",
+    },
+    {
       label: "Producto Destino",
       value: toProducto,
       setter: setToProducto,
@@ -141,6 +154,12 @@ export default function ConvertirCafe() {
       options: productos,
       required: true,
       error: errors.toProducto,
+    },
+    {
+      label: "Libras que entran al destino (opcional)",
+      value: librasEntran,
+      setter: setLibrasEntran,
+      type: "Float",
     },
     {
       label: "Nota",
@@ -160,6 +179,12 @@ export default function ConvertirCafe() {
       key: "tipoMovimiento",
     },
     { title: "Cantidad QQ", dataIndex: "cantidadQQ", key: "cantidadQQ" },
+    {
+      title: "Peso bruto (lb)",
+      dataIndex: "pesoBrutoLb",
+      key: "pesoBrutoLb",
+      render: (v, r) => (v == null ? "—" : `${Number(v).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${r.pesoEstimado ? " *" : ""}`),
+    },
     { title: "Nota", dataIndex: "nota", key: "nota" },
     { title: "Referencia", dataIndex: "referenciaTipo", key: "referenciaTipo" },
     {

@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { ErrorNegocio, moverInventario, redondear, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { ErrorNegocio, moverInventario, pesoMov, redondear, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 // Carga inicial vigente (no anulada), con su producto.
 async function cargaInicial(tx, id) {
@@ -20,7 +20,7 @@ export async function PUT(req, { params }) {
 
   try {
     const id = Number((await params).id);
-    const { cantidadQQ, nota } = await req.json();
+    const { cantidadQQ, pesoBrutoLb, nota } = await req.json();
     const cantidad = redondear(cantidadQQ);
     if (!Number.isInteger(id) || !Number.isFinite(cantidad) || cantidad <= 0) {
       return Response.json({ error: "Cantidad inválida. Debe ser mayor a 0" }, { status: 400 });
@@ -29,10 +29,12 @@ export async function PUT(req, { params }) {
     await prisma.$transaction(async (tx) => {
       const m = await cargaInicial(tx, id);
       const delta = redondear(cantidad - Number(m.cantidadQQ));
-      if (delta !== 0) await moverInventario(tx, m.inventariocliente.productoID, delta);
+      const peso = await pesoMov(tx, m.inventariocliente.productoID, cantidad, 0, pesoBrutoLb);
+      const dLb = redondear(peso.pesoBrutoLb - Number(m.pesoBrutoLb ?? 0));
+      if (delta !== 0 || dLb !== 0) await moverInventario(tx, m.inventariocliente.productoID, delta, 0, dLb);
       await tx.movimientoinventario.update({
         where: { movimientoID: id },
-        data: { cantidadQQ: cantidad, ...(nota?.trim() ? { nota: nota.trim().slice(0, 200) } : {}) },
+        data: { cantidadQQ: cantidad, ...peso, ...(nota?.trim() ? { nota: nota.trim().slice(0, 200) } : {}) },
       });
     }, TX_ESPERA);
 
@@ -54,7 +56,7 @@ export async function DELETE(req, { params }) {
 
     await prisma.$transaction(async (tx) => {
       const m = await cargaInicial(tx, id);
-      await moverInventario(tx, m.inventariocliente.productoID, -Number(m.cantidadQQ));
+      await moverInventario(tx, m.inventariocliente.productoID, -Number(m.cantidadQQ), 0, m.pesoBrutoLb != null ? -Number(m.pesoBrutoLb) : undefined);
       await tx.movimientoinventario.update({
         where: { movimientoID: id },
         data: { tipoMovimiento: "Anulado", nota: `Inventario inicial anulado #${id}` },

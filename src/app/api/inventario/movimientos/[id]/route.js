@@ -48,6 +48,8 @@ export async function GET(req, { params }) {
       movimientoID: m.movimientoID,
       tipoMovimiento: m.tipoMovimiento,
       cantidadQQ: parseFloat(m.cantidadQQ.toString()),
+      pesoBrutoLb: m.pesoBrutoLb != null ? parseFloat(m.pesoBrutoLb.toString()) : null,
+      pesoEstimado: m.pesoEstimado,
       fecha: m.fecha.toISOString(),
       referenciaTipo: m.referenciaTipo,
       // Temporales mientras se restaura la vista en DB

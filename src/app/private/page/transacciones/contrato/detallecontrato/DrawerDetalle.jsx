@@ -26,16 +26,18 @@ export const DetalleDrawer = ({
 
   useEffect(() => {
     if (detalle) {
-      // Inicializa los valores del formulario
+      // Inicializa los valores del formulario; lo que el registro no trae queda vacío (no arrastra el anterior)
       const initialValues = campos.reduce((acc, campo) => {
-        if (detalle[campo.key] !== undefined)
-          acc[campo.key] = detalle[campo.key];
+        acc[campo.key] = detalle[campo.key] ?? undefined;
         return acc;
       }, {});
+      form.resetFields();
       form.setFieldsValue(initialValues);
       setEditValues(initialValues);
     }
-  }, [detalle, campos, form]);
+    // solo al cambiar de registro: `campos` se recrea en cada render y borraría lo que se va digitando
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detalle, form]);
 
   const handleChange = (key, value) => {
     setEditValues((prev) => ({ ...prev, [key]: value }));
@@ -73,8 +75,8 @@ export const DetalleDrawer = ({
                     {campo.type === "number" ? (
                       <InputNumber
                         style={{ width: "100%" }}
-                        min={1}
-                        step={1}
+                        min={campo.min ?? 1}
+                        step={campo.step ?? 1}
                         value={editValues[campo.key]}
                         onChange={(value) => handleChange(campo.key, value)}
                       />

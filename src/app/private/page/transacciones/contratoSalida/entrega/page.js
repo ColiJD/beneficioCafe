@@ -285,6 +285,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
       cantidadQQ: truncarDosDecimalesSinRedondear(formState.oro),
       precioQQ: formState.precioQQ,
       totalSacos: parseInt(formState.totalSacos),
+      pesoBrutoLb: parseFloat(formState.cantidadLiquidar) || null, // libras digitadas (en café en lata, las latas: el producto define la unidad)
       descripcion: formState.descripcion,
     };
 

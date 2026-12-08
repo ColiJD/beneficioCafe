@@ -2,17 +2,34 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { calcularPendientes, crearDetallesFIFO, redondear } from "@/lib/pendientesSalida";
-import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, pesoMov, respuestaError } from "@/lib/inventarioMov";
+import { calcularCafeDesdeProducto } from "@/lib/calculoCafe";
 export async function POST(req) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA", "COLABORADORES"]);
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
     const body = await req.json();
-    const { compradorID, productoID, cantidadLiquidar, descripcion } = body;
+    const { compradorID, productoID, descripcion, pesoBrutoLb, totalSacos } = body;
 
     const compradorIdNum = Number(compradorID);
     const productoIdNum = Number(productoID);
-    const cantidadSolicitada = Number(cantidadLiquidar);
+    // El oro sale de la fórmula del producto con el peso bruto y los sacos: no se acepta una cantidad digitada aparte
+    const producto = await prisma.producto.findUnique({ where: { productID: productoIdNum || 0 } });
+    const usaSacos = Number(producto?.tara) > 0;
+    if (!producto || !(Number(pesoBrutoLb) > 0) || (usaSacos && !(Number(totalSacos) > 0))) {
+      return NextResponse.json(
+        { error: "Faltan datos obligatorios: producto, peso bruto y, si el producto usa sacos, el total de sacos" },
+        { status: 400 },
+      );
+    }
+    const cantidadSolicitada = Number(
+      calcularCafeDesdeProducto(
+        Number(pesoBrutoLb),
+        usaSacos ? Number(totalSacos) : 0,
+        { data: { tara: Number(producto.tara) || 0, descuento: Number(producto.descuento) || 0, factorOro: Number(producto.factorOro) || 1 } },
+        0,
+      ).oro,
+    );
 
     if (
       isNaN(compradorIdNum) ||
@@ -77,6 +94,9 @@ export async function POST(req) {
           liqDescripcion: descripcion || "",
           compradorID: compradorIdNum, // Relación directa ahora
           productoID: productoIdNum,
+          pesoBrutoLb: Number(pesoBrutoLb),
+          totalSacos: usaSacos ? Number(totalSacos) : 0,
+          pesoEstimado: false,
         },
       });
 
@@ -88,15 +108,19 @@ export async function POST(req) {
       // ----------------------------
       // ✔ Reducir inventario específico (condicionado al saldo, por si otro proceso lo bajó)
       // ----------------------------
+      // las libras son las digitadas (reales)
+      const peso = await pesoMov(tx, inventarioExistente.productoID, cantidad, usaSacos ? Number(totalSacos) : 0, pesoBrutoLb);
+      const lb = peso.pesoBrutoLb;
       const bajado = await tx.inventariocliente.updateMany({
         where: {
           inventarioClienteID: inventarioExistente.inventarioClienteID,
           cantidadQQ: { gte: cantidad },
+          pesoBrutoLb: { gte: lb },
         },
-        data: { cantidadQQ: { decrement: cantidad } },
+        data: { cantidadQQ: { decrement: cantidad }, pesoBrutoLb: { decrement: lb } },
       });
       if (bajado.count === 0) {
-        throw new Error("Inventario insuficiente para el producto.");
+        throw new Error("Inventario insuficiente para el producto (QQ o peso bruto).");
       }
 
       // Registrar movimiento
@@ -107,6 +131,7 @@ export async function POST(req) {
           referenciaTipo: "Liquidación Salida",
           referenciaID: liqSalida.liqSalidaID,
           cantidadQQ: cantidad,
+          ...peso,
           nota: `Liquidación de salida #${liqSalida.liqSalidaID} - Comprador ID: ${compradorIdNum}`,
         },
       });

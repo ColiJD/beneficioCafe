@@ -159,6 +159,17 @@ export default function DetalleCafePage() {
           {r.tipoMovimiento === "Entrada" ? "+" : "-"} {truncarDosDecimalesSinRedondear(Number(val)).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </Text>
       )
+    },
+    {
+      title: "PESO BRUTO (LB)",
+      dataIndex: "pesoBrutoLb",
+      key: "pesoBrutoLb",
+      align: "right",
+      render: (val, r) => val == null ? "—" : (
+        <Text title={r.pesoEstimado ? "Estimado desde el oro" : "Peso real"} style={{ color: r.tipoMovimiento === "Entrada" ? "#1F6B4A" : "#8A4B1F" }}>
+          {r.tipoMovimiento === "Entrada" ? "+" : "-"} {Number(val).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{r.pesoEstimado ? " *" : ""}
+        </Text>
+      )
     }
   ];
 
@@ -232,7 +243,8 @@ export default function DetalleCafePage() {
                     columns={[
                       { label: "Fecha", key: "fecha", render: v => dayjs(v).format("DD/MM/YYYY") },
                       { label: "Tipo", key: "tipoMovimiento" },
-                      { label: "Cant.", key: "cantidadQQ", render: v => <b>{v} QQ</b> }
+                      { label: "Cant.", key: "cantidadQQ", render: v => <b>{v} QQ</b> },
+                      { label: "Peso bruto", key: "pesoBrutoLb", render: (v, r) => v == null ? "—" : `${Number(v).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} lb${r?.pesoEstimado ? " *" : ""}` }
                     ]}
                    />
                 </div>
