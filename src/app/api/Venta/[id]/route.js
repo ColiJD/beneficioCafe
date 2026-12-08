@@ -6,6 +6,7 @@ import {
   esAnulado,
   moverInventario,
   movimientoOriginal,
+  pesoMov,
   respuestaError,
 } from "@/lib/inventarioMov";
 
@@ -74,6 +75,13 @@ export async function PUT(request, { params }) {
         },
       });
 
+      // Libras del movimiento: las anteriores salen del movimiento guardado; las nuevas, de la venta ya actualizada
+      const movimiento = await movimientoOriginal(tx, [`Venta directa #${ventaId}`]);
+      const lbAnterior = movimiento?.pesoBrutoLb != null
+        ? Number(movimiento.pesoBrutoLb)
+        : (await pesoMov(tx, productoAnterior, qqAnterior, sacosAnterior, ventaExistente.compraPesoBrutoLb)).pesoBrutoLb;
+      const peso = await pesoMov(tx, productoNuevo, cantidadQQNueva, cantidadSacosNueva, ventaActualizada.compraPesoBrutoLb);
+
       // Una venta resta del inventario: mismo producto = diferencia; otro producto = devolver el anterior y descontar del nuevo
       let inventario;
       if (productoNuevo === productoAnterior) {
@@ -82,19 +90,20 @@ export async function PUT(request, { params }) {
           productoNuevo,
           qqAnterior - cantidadQQNueva,
           sacosAnterior - cantidadSacosNueva,
+          lbAnterior - peso.pesoBrutoLb,
         );
       } else {
-        await moverInventario(tx, productoAnterior, qqAnterior, sacosAnterior);
-        inventario = await moverInventario(tx, productoNuevo, -cantidadQQNueva, -cantidadSacosNueva);
+        await moverInventario(tx, productoAnterior, qqAnterior, sacosAnterior, lbAnterior);
+        inventario = await moverInventario(tx, productoNuevo, -cantidadQQNueva, -cantidadSacosNueva, -peso.pesoBrutoLb);
       }
 
       const datosMov = {
         inventarioClienteID: inventario.inventarioClienteID,
         cantidadQQ: new Prisma.Decimal(cantidadQQNueva),
         cantidadSacos: new Prisma.Decimal(cantidadSacosNueva),
+        ...peso,
         nota: `Venta actualizada - comprador ${compradorID}`,
       };
-      const movimiento = await movimientoOriginal(tx, [`Venta directa #${ventaId}`]);
       if (movimiento) {
         await tx.movimientoinventario.update({
           where: { movimientoID: movimiento.movimientoID },

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../setup/db.mjs";
 import { usuarioConPermisos, borrarUsuariosDePrueba, borrarCompras } from "./helpers.mjs";
 
-let op, cli, comp, prod, saldosAntes;
+let op, cli, comp, prod, saldosAntes, saldosLbAntes;
 const compras = [], depositos = [], contratos = [], contratosSalida = [], detalles = [], detallesSalida = [];
 const NOTA = "QA libras";
 const num = (v) => (v == null ? null : Number(v));
@@ -17,6 +17,7 @@ before(async () => {
   const invs = await prisma.inventariocliente.findMany({ orderBy: { cantidadQQ: "desc" } });
   prod = invs[0].productoID;
   saldosAntes = Object.fromEntries(invs.map((i) => [i.productoID, Number(i.cantidadQQ)]));
+  saldosLbAntes = Object.fromEntries(invs.map((i) => [i.productoID, Number(i.pesoBrutoLb)]));
 });
 
 after(async () => {
@@ -35,12 +36,12 @@ after(async () => {
     await prisma.contrato.deleteMany({ where: { contratoID: { in: contratos } } });
   }
   if (contratosSalida.length) {
-    await prisma.movimientoinventario.deleteMany({ where: { referenciaTipo: "Entrega Contrato Salida", referenciaID: { in: contratosSalida } } });
+    await prisma.movimientoinventario.deleteMany({ where: { referenciaTipo: { in: ["Entrega Contrato Salida", "Edición Entrega Contrato (Inc)", "Edición Entrega Contrato (Dec)", "Anulación Entrega Contrato"] }, referenciaID: { in: contratosSalida } } });
     await prisma.detalleContratoSalida.deleteMany({ where: { contratoID: { in: contratosSalida } } });
     await prisma.contratoSalida.deleteMany({ where: { contratoID: { in: contratosSalida } } });
   }
   for (const [productoID, cantidadQQ] of Object.entries(saldosAntes))
-    await prisma.inventariocliente.update({ where: { productoID: Number(productoID) }, data: { cantidadQQ } });
+    await prisma.inventariocliente.update({ where: { productoID: Number(productoID) }, data: { cantidadQQ, pesoBrutoLb: saldosLbAntes[productoID] } });
   await borrarUsuariosDePrueba();
   await prisma.$disconnect();
 });
@@ -65,6 +66,31 @@ test("COMPRA nueva guarda libras, % de daño, descuento primero y rebaja uva", a
   assert.equal(num(c.compraPorcDano), 2.5);
   assert.equal(c.compraDescuentoPrimero, true);
   assert.equal(num(c.compraRebajaUva), 4.25);
+});
+
+const saldoLb = async () => num((await prisma.inventariocliente.findUnique({ where: { productoID: prod } })).pesoBrutoLb);
+const movimientoDe = (id) => prisma.movimientoinventario.findFirst({ where: { referenciaTipo: `Compra directa #${id}` } });
+
+test("INVENTARIO y movimiento llevan QQ oro y libras: crear, editar y anular", async () => {
+  const base = await saldoLb();
+  const r = await op.pedir("/api/compras", { method: "POST", body: compra({ compraPesoBrutoLb: 300 }) });
+  assert.equal(r.status, 201, r.texto.slice(0, 200));
+  const id = r.json.compraId;
+  compras.push(id);
+  assert.equal(Math.round((await saldoLb() - base) * 100) / 100, 300);
+  let m = await movimientoDe(id);
+  assert.equal(num(m.pesoBrutoLb), 300);
+  assert.equal(m.pesoEstimado, false);
+
+  const e = await op.pedir(`/api/compras/${id}`, { method: "PUT", body: compra({ compraPesoBrutoLb: 450 }) });
+  assert.equal(e.status, 200, e.texto.slice(0, 200));
+  assert.equal(Math.round((await saldoLb() - base) * 100) / 100, 450);
+  m = await movimientoDe(id);
+  assert.equal(num(m.pesoBrutoLb), 450);
+
+  const d = await op.pedir(`/api/compras/${id}`, { method: "DELETE" });
+  assert.equal(d.status, 200, d.texto.slice(0, 200));
+  assert.equal(Math.round((await saldoLb() - base) * 100) / 100, 0, "anular devuelve las libras");
 });
 
 test("COMPRA editada: libras nuevas se guardan; mismo oro sin libras las conserva; otro oro sin libras las borra", async () => {
@@ -123,7 +149,7 @@ test("VENTA directa guarda libras; cambiar el oro sin libras las borra; con libr
   assert.equal(num((await leerCompra(id)).compraPesoBrutoLb), 175);
 });
 
-test("DEPÓSITO guarda libras y descuento primero; editar actualiza o borra las libras", async () => {
+test("DEPÓSITO guarda libras y descuento primero; editar el oro recalcula las libras solas (estimadas)", async () => {
   const body = (extra = {}) => ({
     clienteID: cli.clienteID, depositoTipoCafe: prod, depositoCantidadQQ: 2, depositoTotalSacos: 1,
     depositoEn: "Bodega", depositoDescripcion: NOTA, depositoRetencion: 1.92, ...extra,
@@ -139,7 +165,8 @@ test("DEPÓSITO guarda libras y descuento primero; editar actualiza o borra las 
   const e1 = await op.pedir(`/api/deposito/${d.depositoID}`, { method: "PUT", body: { cantidadQQ: 3, observaciones: NOTA } });
   assert.equal(e1.status, 200, e1.texto.slice(0, 200));
   let x = await prisma.deposito.findUnique({ where: { depositoID: d.depositoID } });
-  assert.equal(x.depositoPesoBrutoLb, null, "otro oro sin libras nuevas: se borran");
+  assert.ok(num(x.depositoPesoBrutoLb) > 0, "otro oro sin libras nuevas: se recalculan solas");
+  assert.equal(x.depositoPesoEstimado, true);
   assert.equal(x.depositoDescuentoPrimero, true, "el descuento primero no se toca al editar el oro");
 
   const e2 = await op.pedir(`/api/deposito/${d.depositoID}`, { method: "PUT", body: { cantidadQQ: 3, observaciones: NOTA, pesoBrutoLb: 390 } });
@@ -148,7 +175,7 @@ test("DEPÓSITO guarda libras y descuento primero; editar actualiza o borra las 
   assert.equal(num(x.depositoPesoBrutoLb), 390);
 });
 
-test("ENTREGA de contrato de compra guarda libras; editar el oro sin libras las borra", async () => {
+test("ENTREGA de contrato de compra guarda libras; editar el oro sin libras las recalcula (estimadas)", async () => {
   const modelo = await prisma.contrato.findFirst();
   assert.ok(modelo, "se necesita un contrato de ejemplo en desarrollo");
   const c = await prisma.contrato.create({
@@ -170,7 +197,9 @@ test("ENTREGA de contrato de compra guarda libras; editar el oro sin libras las 
 
   const e1 = await op.pedir(`/api/contratos/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, cantidadQQ: 0.5, observaciones: NOTA } });
   assert.equal(e1.status, 200, e1.texto.slice(0, 200));
-  assert.equal((await prisma.detallecontrato.findUnique({ where: { detalleID: id } })).pesoBrutoLb, null);
+  const auto = await prisma.detallecontrato.findUnique({ where: { detalleID: id } });
+  assert.ok(num(auto.pesoBrutoLb) > 0, "otro oro sin libras nuevas: se recalculan solas");
+  assert.equal(auto.pesoEstimado, true);
 
   const e2 = await op.pedir(`/api/contratos/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, cantidadQQ: 0.5, observaciones: NOTA, pesoBrutoLb: 65 } });
   assert.equal(e2.status, 200, e2.texto.slice(0, 200));
@@ -179,7 +208,7 @@ test("ENTREGA de contrato de compra guarda libras; editar el oro sin libras las 
   assert.equal(x.pesoEstimado, false);
 });
 
-test("ENTREGA de contrato de salida guarda libras; editar el oro sin libras las borra", async () => {
+test("ENTREGA de contrato de salida guarda libras; editar el oro sin libras las recalcula", async () => {
   const c = await prisma.contratoSalida.create({
     data: {
       compradorID: comp.compradorId, contratoFecha: new Date(), contratoMovimiento: "Salida", // el único contrato de salida de desarrollo está anulado: se crea uno vigente
@@ -199,7 +228,7 @@ test("ENTREGA de contrato de salida guarda libras; editar el oro sin libras las 
 
   const e1 = await op.pedir(`/api/contratoSalida/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, cantidadQQ: 0.5, observaciones: NOTA } });
   assert.equal(e1.status, 200, e1.texto.slice(0, 200));
-  assert.equal((await prisma.detalleContratoSalida.findUnique({ where: { detalleID: id } })).pesoBrutoLb, null);
+  assert.ok(num((await prisma.detalleContratoSalida.findUnique({ where: { detalleID: id } })).pesoBrutoLb) > 0, "otro oro sin libras nuevas: se recalculan solas");
 
   const e2 = await op.pedir(`/api/contratoSalida/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, cantidadQQ: 0.5, observaciones: NOTA, pesoBrutoLb: 70 } });
   assert.equal(e2.status, 200, e2.texto.slice(0, 200));

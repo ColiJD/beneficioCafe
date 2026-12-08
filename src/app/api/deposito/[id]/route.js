@@ -6,7 +6,9 @@ import {
   esAnulado,
   moverInventario,
   movimientoOriginal,
+  estimarLibras,
   noAnulado,
+  pesoMov,
   redondear,
   respuestaError,
 } from "@/lib/inventarioMov";
@@ -50,7 +52,10 @@ export async function DELETE(request, { params }) {
         Number(movimiento.cantidadQQ) + ajustes.reduce((a, m) => a + Number(m.cantidadQQ), 0),
       );
 
-      await moverInventario(tx, registro.depositoTipoCafe, -total, -Number(movimiento.cantidadSacos || 0));
+      const lbTotal = movimiento.pesoBrutoLb != null
+        ? redondear(Number(movimiento.pesoBrutoLb) + ajustes.reduce((a, m) => a + Number(m.pesoBrutoLb ?? 0), 0))
+        : undefined;
+      await moverInventario(tx, registro.depositoTipoCafe, -total, -Number(movimiento.cantidadSacos || 0), lbTotal === undefined ? undefined : -lbTotal);
 
       await tx.movimientoinventario.updateMany({
         where: { movimientoID: { in: [movimiento.movimientoID, ...ajustes.map((a) => a.movimientoID)] } },
@@ -118,6 +123,11 @@ export async function PUT(request, { params }) {
         );
       }
 
+      // si cambia el oro sin libras nuevas, las libras se recalculan solas (estimadas desde el oro); el usuario no las toca
+      const lbAuto = Number(pesoBrutoLb) > 0 || cantidad === Number(depositoOriginal.depositoCantidadQQ)
+        ? null
+        : await estimarLibras(tx, depositoOriginal.depositoTipoCafe, cantidad, depositoOriginal.depositoTotalSacos);
+
       const depositoActualizado = await tx.deposito.update({
         where: { depositoID },
         data: {
@@ -125,17 +135,21 @@ export async function PUT(request, { params }) {
           depositoDescripcion: observaciones || "",
           depositoRetencionQQ: cantidad * 0.96,
           depositoFecha: new Date(),
-          // si cambia el oro sin libras nuevas, las libras guardadas ya no corresponden: se borran
           ...(Number(pesoBrutoLb) > 0
             ? { depositoPesoBrutoLb: Number(pesoBrutoLb), depositoPesoEstimado: false }
-            : cantidad !== Number(depositoOriginal.depositoCantidadQQ) && { depositoPesoBrutoLb: null, depositoPesoEstimado: false }),
+            : lbAuto !== null && { depositoPesoBrutoLb: lbAuto, depositoPesoEstimado: true }),
         },
       });
 
       const diferenciaQQ = redondear(cantidad - Number(depositoOriginal.depositoCantidadQQ));
-      const inventarioGlobal = await moverInventario(tx, depositoOriginal.depositoTipoCafe, diferenciaQQ);
+      // libras antes y después (reales si están guardadas, si no estimadas desde el oro)
+      const tipoCafe = depositoOriginal.depositoTipoCafe;
+      const antes = await pesoMov(tx, tipoCafe, depositoOriginal.depositoCantidadQQ, depositoOriginal.depositoTotalSacos, depositoOriginal.depositoPesoBrutoLb);
+      const despues = await pesoMov(tx, tipoCafe, cantidad, depositoActualizado.depositoTotalSacos, depositoActualizado.depositoPesoBrutoLb);
+      const diferenciaLb = redondear(despues.pesoBrutoLb - antes.pesoBrutoLb);
+      const inventarioGlobal = await moverInventario(tx, tipoCafe, diferenciaQQ, 0, diferenciaLb);
 
-      if (diferenciaQQ !== 0) {
+      if (diferenciaQQ !== 0 || diferenciaLb !== 0) {
         await tx.movimientoinventario.create({
           data: {
             inventarioClienteID: inventarioGlobal.inventarioClienteID,
@@ -143,6 +157,8 @@ export async function PUT(request, { params }) {
             referenciaTipo: `Depósito #${depositoID}`,
             referenciaID: depositoID,
             cantidadQQ: diferenciaQQ,
+            pesoBrutoLb: diferenciaLb,
+            pesoEstimado: depositoActualizado.depositoPesoEstimado,
             nota: "Ajuste por modificación de depósito",
           },
         });

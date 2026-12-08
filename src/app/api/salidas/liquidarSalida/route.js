@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { calcularPendientes, crearDetallesFIFO, redondear } from "@/lib/pendientesSalida";
-import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, estimarLibras, respuestaError } from "@/lib/inventarioMov";
 export async function POST(req) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA", "COLABORADORES"]);
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
@@ -88,15 +88,18 @@ export async function POST(req) {
       // ----------------------------
       // ✔ Reducir inventario específico (condicionado al saldo, por si otro proceso lo bajó)
       // ----------------------------
+      // solo se digita el oro: las libras se estiman
+      const lb = await estimarLibras(tx, inventarioExistente.productoID, cantidad, 0);
       const bajado = await tx.inventariocliente.updateMany({
         where: {
           inventarioClienteID: inventarioExistente.inventarioClienteID,
           cantidadQQ: { gte: cantidad },
+          pesoBrutoLb: { gte: lb },
         },
-        data: { cantidadQQ: { decrement: cantidad } },
+        data: { cantidadQQ: { decrement: cantidad }, pesoBrutoLb: { decrement: lb } },
       });
       if (bajado.count === 0) {
-        throw new Error("Inventario insuficiente para el producto.");
+        throw new Error("Inventario insuficiente para el producto (QQ o peso bruto).");
       }
 
       // Registrar movimiento
@@ -107,6 +110,8 @@ export async function POST(req) {
           referenciaTipo: "Liquidación Salida",
           referenciaID: liqSalida.liqSalidaID,
           cantidadQQ: cantidad,
+          pesoBrutoLb: lb,
+          pesoEstimado: true,
           nota: `Liquidación de salida #${liqSalida.liqSalidaID} - Comprador ID: ${compradorIdNum}`,
         },
       });

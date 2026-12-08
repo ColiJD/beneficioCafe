@@ -220,6 +220,7 @@ model detallecontrato {
   observaciones  String?   @db.VarChar(200)
   pesoBrutoLb    Decimal?  @db.Decimal(15, 2) // peso real recibido en libras (con sacos)
   pesoEstimado   Boolean   @default(false) // true: las libras se reconstruyeron desde el oro, no se pesaron
+  totalSacos     Decimal?  @db.Decimal(15, 2) // sacos de la entrega; null en entregas anteriores sin dato
   contrato       contrato  @relation(fields: [contratoID], references: [contratoID], onDelete: NoAction, onUpdate: NoAction, map: "detallecontrato_ibfk_1")
 
   @@index([contratoID], map: "contratoID")
@@ -245,6 +246,7 @@ model inventariocliente {
   productoID           Int                    @unique(map: "uq_producto")
   cantidadQQ           Decimal                @default(0.00) @db.Decimal(15, 6)
   cantidadSacos        Decimal                @default(0.00) @db.Decimal(15, 2)
+  pesoBrutoLb          Decimal                @default(0.00) @db.Decimal(15, 2)
   producto             producto               @relation(fields: [productoID], references: [productID], onDelete: NoAction, onUpdate: NoAction, map: "inventariocliente_ibfk_2")
   movimientoinventario movimientoinventario[]
 
@@ -282,6 +284,8 @@ model movimientoinventario {
   referenciaID        Int?
   cantidadQQ          Decimal           @db.Decimal(15, 6)
   cantidadSacos       Decimal           @default(0.00) @db.Decimal(15, 2)
+  pesoBrutoLb         Decimal?          @db.Decimal(15, 2)
+  pesoEstimado        Boolean           @default(false)
   nota                String?           @db.VarChar(200)
   inventariocliente   inventariocliente @relation(fields: [inventarioClienteID], references: [inventarioClienteID], onDelete: NoAction, onUpdate: NoAction, map: "movimientoinventario_ibfk_1")
 
@@ -470,6 +474,7 @@ model detalleContratoSalida {
   fecha          DateTime?      @default(now()) @db.DateTime(0)
   observaciones  String?        @db.VarChar(200)
   pesoBrutoLb    Decimal?       @db.Decimal(15, 2) // peso real despachado en libras (con sacos); null en entregas anteriores
+  totalSacos     Decimal?       @db.Decimal(15, 2) // sacos de la entrega; null en entregas anteriores (no se guardaban)
   contratoSalida contratoSalida @relation(fields: [contratoID], references: [contratoID], onDelete: NoAction, onUpdate: NoAction, map: "detalleContratoSalida_ibfk_1")
 
   @@index([contratoID], map: "detalleContratoSalidaContratoID")

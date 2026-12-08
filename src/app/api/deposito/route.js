@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
-import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, pesoMov, respuestaError } from "@/lib/inventarioMov";
 
 export async function POST(request) {
   const sessionOrResponse = await checkRole(request, [
@@ -89,18 +89,19 @@ export async function POST(request) {
     });
 
     // 🔹 Actualizar inventario global por producto
+    const peso = await pesoMov(prisma, depositoTipoCafe, cantidadQQ, cantidadSacos, nuevoDeposito.depositoPesoBrutoLb);
     const inventarioGlobal = await prisma.inventariocliente.upsert({
       where: {
         productoID: Number(depositoTipoCafe),
       },
       update: {
         cantidadQQ: { increment: cantidadQQ },
-        cantidadSacos: { increment: cantidadSacos },
+        pesoBrutoLb: { increment: peso.pesoBrutoLb },
       },
       create: {
         productoID: Number(depositoTipoCafe),
         cantidadQQ: cantidadQQ,
-        cantidadSacos: cantidadSacos,
+        pesoBrutoLb: peso.pesoBrutoLb,
       },
     });
 
@@ -113,6 +114,7 @@ export async function POST(request) {
         referenciaID: nuevoDeposito.depositoID,
         cantidadQQ,
         cantidadSacos,
+        ...peso,
         nota: "Entrada de café por depósito",
       },
     });

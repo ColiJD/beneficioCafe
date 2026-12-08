@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { calcularPendientes, crearDetallesFIFO, redondear } from "@/lib/pendientesSalida";
 import { noAnulado } from "@/lib/inventarioMov";
-import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, estimarLibras, respuestaError } from "@/lib/inventarioMov";
 
 const json = (body, status) => new Response(JSON.stringify(body), { status });
 const REF_LIQ = ["Liquidación Salida", "Modificación Liquidación Salida"];
@@ -31,17 +31,20 @@ export async function DELETE(req, context) {
         where: { referenciaTipo: { in: REF_LIQ }, referenciaID: liqSalidaID },
       });
       const neto = {};
+      const netoLb = {};
       for (const m of movimientos) {
         const signo = m.tipoMovimiento === "Salida" ? 1 : m.tipoMovimiento === "Entrada" ? -1 : 0;
         neto[m.inventarioClienteID] = (neto[m.inventarioClienteID] || 0) + signo * Number(m.cantidadQQ);
+        netoLb[m.inventarioClienteID] = (netoLb[m.inventarioClienteID] || 0) + signo * Number(m.pesoBrutoLb ?? 0);
       }
 
       for (const [id, qq] of Object.entries(neto)) {
         const cantidad = redondear(qq);
         if (cantidad <= 0) continue;
+        const lb = redondear(netoLb[id]);
         await tx.inventariocliente.update({
           where: { inventarioClienteID: Number(id) },
-          data: { cantidadQQ: { increment: cantidad } },
+          data: { cantidadQQ: { increment: cantidad }, pesoBrutoLb: { increment: lb } },
         });
         await tx.movimientoinventario.create({
           data: {
@@ -50,6 +53,8 @@ export async function DELETE(req, context) {
             referenciaTipo: "Anulación Liquidación Salida",
             referenciaID: liqSalidaID,
             cantidadQQ: cantidad,
+            pesoBrutoLb: lb,
+            pesoEstimado: true,
             nota: `Devolución por anulación de liquidación #${liqSalidaID}`,
           },
         });
@@ -116,20 +121,22 @@ export async function PUT(req, context) {
         );
       }
 
+      // solo se digita el oro: las libras de la diferencia se estiman
+      const lbDif = await estimarLibras(tx, registroActual.productoID, Math.abs(diferencia), 0);
       if (diferencia > 0) {
         const bajado = await tx.inventariocliente.updateMany({
-          where: { inventarioClienteID: inventario.inventarioClienteID, cantidadQQ: { gte: diferencia } },
-          data: { cantidadQQ: { decrement: diferencia } },
+          where: { inventarioClienteID: inventario.inventarioClienteID, cantidadQQ: { gte: diferencia }, pesoBrutoLb: { gte: lbDif } },
+          data: { cantidadQQ: { decrement: diferencia }, pesoBrutoLb: { decrement: lbDif } },
         });
         if (bajado.count === 0) {
           throw new Error(
-            `Inventario insuficiente para el producto. Disponible: ${Number(inventario.cantidadQQ).toFixed(2)} QQ, Necesario extra: ${diferencia.toFixed(2)} QQ`,
+            `Inventario insuficiente para el producto. Disponible: ${Number(inventario.cantidadQQ).toFixed(2)} QQ, Necesario extra: ${diferencia.toFixed(2)} QQ (o su peso bruto: ${lbDif.toFixed(2)} lb, disponible ${Number(inventario.pesoBrutoLb).toFixed(2)} lb)`,
           );
         }
       } else if (diferencia < 0) {
         await tx.inventariocliente.update({
           where: { inventarioClienteID: inventario.inventarioClienteID },
-          data: { cantidadQQ: { increment: -diferencia } },
+          data: { cantidadQQ: { increment: -diferencia }, pesoBrutoLb: { increment: lbDif } },
         });
       }
 
@@ -141,6 +148,8 @@ export async function PUT(req, context) {
             referenciaTipo: "Modificación Liquidación Salida",
             referenciaID: liqSalidaID,
             cantidadQQ: Math.abs(diferencia),
+            pesoBrutoLb: lbDif,
+            pesoEstimado: true,
             nota: `Ajuste por modificación de liquidación #${liqSalidaID} (${diferencia > 0 ? "+" : ""}${diferencia.toFixed(2)} QQ)`,
           },
         });

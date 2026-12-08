@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { Prisma } from "@prisma/client";
-import { moverInventario, respuestaError } from "@/lib/inventarioMov";
+import { moverInventario, pesoMov, respuestaError } from "@/lib/inventarioMov";
 export async function POST(request) {
   // 1️⃣ Verificar roles
   const sessionOrResponse = await checkRole(request, [
@@ -81,7 +81,8 @@ export async function POST(request) {
       });
 
       // 5b️⃣ Descontar del inventario solo si sigue alcanzando (otra venta pudo entrar en paralelo)
-      await moverInventario(tx, compraTipoCafe, -cantidadQQ);
+      const peso = await pesoMov(tx, compraTipoCafe, cantidadQQ, totalSacos, registro.compraPesoBrutoLb);
+      await moverInventario(tx, compraTipoCafe, -cantidadQQ, 0, -peso.pesoBrutoLb);
 
       // 5c️⃣ Registrar movimiento de inventario
       await tx.movimientoinventario.create({
@@ -91,6 +92,7 @@ export async function POST(request) {
           referenciaTipo: `Venta directa #${registro.compraId}`,
           referenciaID: registro.compraId,
           cantidadQQ: new Prisma.Decimal(cantidadQQ),
+          ...peso,
           nota: `Salida de café por venta a comprador ${compradorID}`,
         },
       });

@@ -6,7 +6,9 @@ import {
   bloquearContrato,
   esAnulado,
   moverInventario,
+  estimarLibras,
   movimientoOriginal,
+  pesoMov,
   redondear,
   respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
@@ -42,7 +44,16 @@ export async function DELETE(req, { params }) {
       );
 
       // Anular una entrada resta del inventario; anular una salida lo devuelve
-      await moverInventario(tx, registro.contrato.contratoTipoCafe, entrada ? -total : total);
+      const lbTotal = movimiento.pesoBrutoLb != null
+        ? redondear(Number(movimiento.pesoBrutoLb) + ajustes.reduce((a, m) => a + Number(m.pesoBrutoLb ?? 0), 0))
+        : undefined;
+      await moverInventario(
+        tx,
+        registro.contrato.contratoTipoCafe,
+        entrada ? -total : total,
+        0,
+        lbTotal === undefined ? undefined : entrada ? -lbTotal : lbTotal,
+      );
 
       await tx.movimientoinventario.updateMany({
         where: { movimientoID: { in: [movimiento.movimientoID, ...ajustes.map((a) => a.movimientoID)] } },
@@ -195,21 +206,31 @@ export async function PUT(request, { params }) {
         );
       }
 
+      // si cambia el oro sin libras nuevas, las libras se recalculan solas (estimadas desde el oro, con los sacos del movimiento original); el usuario no las toca
+      const movOriginal = await movimientoOriginal(tx, [`EntregaContrato #${detalleID}`]);
+      const sacos = Number(entregaOriginal.totalSacos ?? movOriginal?.cantidadSacos ?? 0); // los sacos guardados en la entrega; si es una entrega vieja sin dato, los del movimiento
+      const lbAuto = Number(pesoBrutoLb) > 0 || cantidadNueva === Number(entregaOriginal.cantidadQQ)
+        ? null
+        : await estimarLibras(tx, contrato.contratoTipoCafe, cantidadNueva, sacos);
+
       const entregaActualizada = await tx.detallecontrato.update({
         where: { detalleID },
         data: {
           cantidadQQ: cantidadNueva, observaciones: observaciones || null, fecha: new Date(),
-          // si cambia el oro sin libras nuevas, las libras guardadas ya no corresponden: se borran
           ...(Number(pesoBrutoLb) > 0
             ? { pesoBrutoLb: Number(pesoBrutoLb), pesoEstimado: false }
-            : cantidadNueva !== Number(entregaOriginal.cantidadQQ) && { pesoBrutoLb: null, pesoEstimado: false }),
+            : lbAuto !== null && { pesoBrutoLb: lbAuto, pesoEstimado: true }),
         },
       });
 
       const diferenciaQQ = redondear(cantidadNueva - Number(entregaOriginal.cantidadQQ));
-      const inventarioCliente = await moverInventario(tx, contrato.contratoTipoCafe, diferenciaQQ);
+      // libras antes y después (reales si están guardadas, si no estimadas desde el oro); los sacos son los del movimiento original
+      const antes = await pesoMov(tx, contrato.contratoTipoCafe, entregaOriginal.cantidadQQ, sacos, entregaOriginal.pesoBrutoLb);
+      const despues = await pesoMov(tx, contrato.contratoTipoCafe, cantidadNueva, sacos, entregaActualizada.pesoBrutoLb);
+      const diferenciaLb = redondear(despues.pesoBrutoLb - antes.pesoBrutoLb);
+      const inventarioCliente = await moverInventario(tx, contrato.contratoTipoCafe, diferenciaQQ, 0, diferenciaLb);
 
-      if (diferenciaQQ !== 0) {
+      if (diferenciaQQ !== 0 || diferenciaLb !== 0) {
         await tx.movimientoinventario.create({
           data: {
             inventarioClienteID: inventarioCliente.inventarioClienteID,
@@ -217,6 +238,8 @@ export async function PUT(request, { params }) {
             referenciaTipo: `EntregaContrato #${detalleID}`,
             referenciaID: detalleID,
             cantidadQQ: diferenciaQQ,
+            pesoBrutoLb: diferenciaLb,
+            pesoEstimado: entregaActualizada.pesoEstimado,
             nota: "Ajuste por modificación de entrega",
           },
         });
