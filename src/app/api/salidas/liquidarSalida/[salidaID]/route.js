@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { calcularPendientes, crearDetallesFIFO, redondear } from "@/lib/pendientesSalida";
 import { noAnulado } from "@/lib/inventarioMov";
-import { ErrorNegocio, estimarLibras, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, pesoMov, respuestaError } from "@/lib/inventarioMov";
 
 const json = (body, status) => new Response(JSON.stringify(body), { status });
 const REF_LIQ = ["Liquidación Salida", "Modificación Liquidación Salida"];
@@ -121,8 +121,11 @@ export async function PUT(req, context) {
         );
       }
 
-      // solo se digita el oro: las libras de la diferencia se estiman
-      const lbDif = await estimarLibras(tx, registroActual.productoID, Math.abs(diferencia), 0);
+      // libras antes (reales si están guardadas) y después (al cambiar el oro se recalculan solas, estimadas); el usuario no las toca
+      const sacosLiq = Number(registroActual.totalSacos || 0);
+      const antes = await pesoMov(tx, registroActual.productoID, registroActual.liqCantidadQQ, sacosLiq, registroActual.pesoBrutoLb);
+      const despues = await pesoMov(tx, registroActual.productoID, nuevaCantidad, sacosLiq, null);
+      const lbDif = Math.abs(redondear(despues.pesoBrutoLb - antes.pesoBrutoLb));
       if (diferencia > 0) {
         const bajado = await tx.inventariocliente.updateMany({
           where: { inventarioClienteID: inventario.inventarioClienteID, cantidadQQ: { gte: diferencia }, pesoBrutoLb: { gte: lbDif } },
@@ -149,7 +152,7 @@ export async function PUT(req, context) {
             referenciaID: liqSalidaID,
             cantidadQQ: Math.abs(diferencia),
             pesoBrutoLb: lbDif,
-            pesoEstimado: true,
+            pesoEstimado: despues.pesoEstimado,
             nota: `Ajuste por modificación de liquidación #${liqSalidaID} (${diferencia > 0 ? "+" : ""}${diferencia.toFixed(2)} QQ)`,
           },
         });
@@ -165,6 +168,7 @@ export async function PUT(req, context) {
         data: {
           liqCantidadQQ: nuevaCantidad,
           liqDescripcion: descripcion || registroActual.liqDescripcion,
+          ...(diferencia !== 0 && { pesoBrutoLb: despues.pesoBrutoLb, pesoEstimado: true }),
         },
       });
     });

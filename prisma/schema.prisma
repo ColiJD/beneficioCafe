@@ -403,6 +403,9 @@ model liqsalida {
   liqCantidadQQ    Decimal?           @db.Decimal(15, 6)
   liqDescripcion   String?            @db.VarChar(200)
   productoID       Int?
+  pesoBrutoLb      Decimal?           @db.Decimal(15, 2) // peso real despachado en libras (con sacos); null en liquidaciones anteriores
+  totalSacos       Decimal?           @db.Decimal(15, 2) // sacos de la liquidación; solo para el cálculo
+  pesoEstimado     Boolean            @default(false) // true: las libras se estimaron desde el oro, no se pesaron
   detalleliqsalida detalleliqsalida[]
   compradores      compradores?       @relation(fields: [compradorID], references: [compradorId], onDelete: NoAction, onUpdate: NoAction, map: "liqsalida_ibfk_1")
   producto         producto?          @relation(fields: [productoID], references: [productID], onDelete: NoAction, onUpdate: NoAction, map: "liqsalida_ibfk_2")
