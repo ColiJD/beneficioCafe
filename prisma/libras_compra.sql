@@ -8,4 +8,5 @@ ALTER TABLE compra
 UPDATE compra c JOIN producto p ON p.productID = c.compraTipoCafe
 SET c.compraPesoBrutoLb = ROUND(c.compraCantidadQQ * p.factorOro / (1 - p.descuento) + c.compraTotalSacos * p.tara, 2),
     c.compraPesoEstimado = 1
-WHERE c.compraMovimiento = 'Entrada' AND c.compraEn = 'Compra Directa' AND c.compraCantidadQQ IS NOT NULL AND p.descuento < 1;
+WHERE c.compraMovimiento IN ('Entrada', 'Salida') AND c.compraEn IN ('Compra Directa', 'Venta Directa')
+  AND c.compraCantidadQQ IS NOT NULL AND p.descuento < 1;

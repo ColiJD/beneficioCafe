@@ -11,4 +11,4 @@ JOIN producto p ON p.productID = c.contratoTipoCafe
 JOIN movimientoinventario m ON m.referenciaTipo = CONCAT('EntregaContrato #', d.detalleID)
 SET d.pesoBrutoLb = ROUND(d.cantidadQQ * p.factorOro / (1 - p.descuento) + m.cantidadSacos * p.tara, 2),
     d.pesoEstimado = 1
-WHERE d.tipoMovimiento = 'Entrada' AND p.descuento < 1;
+WHERE d.tipoMovimiento = 'Entrada' AND p.descuento < 1;

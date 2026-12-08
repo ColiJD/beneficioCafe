@@ -158,8 +158,11 @@ export async function PUT(request, { params }) {
           ...(compraPorcDano !== undefined && { compraPorcDano: Number(compraPorcDano) || 0 }),
           ...(compraDescuentoPrimero !== undefined && { compraDescuentoPrimero: compraDescuentoPrimero === true }),
           ...(compraRebajaUva !== undefined && { compraRebajaUva: Number(compraRebajaUva) || 0 }),
-          // al guardar con libras reales, la compra deja de ser estimada
-          ...(Number(compraPesoBrutoLb) > 0 && { compraPesoBrutoLb: Number(compraPesoBrutoLb), compraPesoEstimado: false }),
+          // con libras distintas a las estimadas la compra pasa a tener peso real; si son las mismas (la pantalla las reenvía al editar otro dato) sigue estimada
+          ...(Number(compraPesoBrutoLb) > 0 && {
+            compraPesoBrutoLb: Number(compraPesoBrutoLb),
+            compraPesoEstimado: compraExistente.compraPesoEstimado && Math.abs(Number(compraPesoBrutoLb) - Number(compraExistente.compraPesoBrutoLb)) < 0.05,
+          }),
           compraEn,
           compraDescripcion: compraDescripcion || "",
         },

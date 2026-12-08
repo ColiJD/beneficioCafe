@@ -8,4 +8,4 @@ ALTER TABLE deposito
 UPDATE deposito d JOIN producto p ON p.productID = d.depositoTipoCafe
 SET d.depositoPesoBrutoLb = ROUND(d.depositoCantidadQQ * p.factorOro / (1 - p.descuento) + d.depositoTotalSacos * p.tara, 2),
     d.depositoPesoEstimado = 1
-WHERE d.depositoMovimiento = 'Deposito' AND d.depositoCantidadQQ IS NOT NULL AND p.descuento < 1;
+WHERE d.depositoMovimiento = 'Deposito' AND d.depositoCantidadQQ IS NOT NULL AND p.descuento < 1;
