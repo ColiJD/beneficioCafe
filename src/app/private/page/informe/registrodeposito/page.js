@@ -27,6 +27,7 @@ import { FilePdfOutlined, DeleteFilled, EditFilled } from "@ant-design/icons";
 import { rangoInicial } from "../reporteCliente/page";
 import { useRouter } from "next/navigation";
 import { DetalleDrawer } from "../../transacciones/contrato/detallecontrato/DrawerDetalle";
+import { camposLibras, oroEditado } from "../../transacciones/contrato/detallecontrato/camposLibras";
 
 const { Title, Text } = Typography;
 
@@ -68,6 +69,10 @@ export default function ReporteRegistroDeposito() {
         clienteNombre: `${data.cliente.clienteNombre} ${data.cliente.clienteApellido}`,
         productoID: data.producto.productID,
         productoNombre: data.producto.productName,
+        producto: data.producto,
+        pesoBrutoLb: data.depositoPesoBrutoLb,
+        totalSacos: data.depositoTotalSacos,
+        descuentoPrimero: data.depositoDescuentoPrimero === true,
       });
 
       setDrawerVisible(true); // Abrir drawer
@@ -95,8 +100,8 @@ export default function ReporteRegistroDeposito() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             depositoID: detalleSeleccionado.detalleID,
-            cantidadQQ: Number(values.cantidadQQ),
-            retencionQQ: Number(values.retencionQQ),
+            pesoBrutoLb: Number(values.pesoBrutoLb),
+            totalSacos: values.totalSacos !== undefined && values.totalSacos !== null ? Number(values.totalSacos) : undefined,
             observaciones: values.observaciones,
           }),
         },
@@ -153,22 +158,13 @@ export default function ReporteRegistroDeposito() {
   const camposDetalle = [
     { label: "Cliente", key: "clienteNombre", editable: false },
     { label: "Producto", key: "productoNombre", editable: false },
-    {
-      label: "Cantidad QQ",
-      key: "cantidadQQ",
-      editable: true,
-      type: "number",
-      rules: [
-        { required: true, message: "Ingrese cantidad" },
-        { type: "number", min: 1, message: "Debe ser mayor a 0" },
-      ],
-    },
+    ...camposLibras(detalleSeleccionado?.producto, detalleSeleccionado?.descuentoPrimero),
     {
       label: "Retención QQ",
       key: "retencionQQ",
       editable: false,
       render: (detalle, editValues) => {
-        const cantidad = editValues?.cantidadQQ ?? detalle.cantidadQQ;
+        const cantidad = oroEditado(detalle.producto, detalle, editValues, detalle.descuentoPrimero);
         const retencion = cantidad * 0.96; // 4%
 
         return `${formatNumber(retencion, undefined, true)}`;

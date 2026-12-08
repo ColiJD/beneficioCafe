@@ -1,12 +1,12 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
+import { oroDesdeLibras } from "@/lib/calculoCafe";
 import {
   ErrorNegocio,
   bloquearContrato,
   esAnulado,
   moverInventario,
-  estimarLibras,
   movimientoOriginal,
   pesoMov,
   redondear,
@@ -112,6 +112,9 @@ export async function GET(req, context) {
               select: {
                 productID: true,
                 productName: true,
+                tara: true,
+                descuento: true,
+                factorOro: true,
               },
             },
           },
@@ -132,6 +135,8 @@ export async function GET(req, context) {
       cantidadQQ: detalle.cantidadQQ,
       precioQQ: detalle.precioQQ,
       observaciones: detalle.observaciones,
+      pesoBrutoLb: detalle.pesoEstimado ? null : detalle.pesoBrutoLb, // las libras estimadas no se muestran: hay que digitar las reales
+      totalSacos: detalle.totalSacos,
       contratoID: detalle.contrato.contratoID,
       contratoTipoCafe: detalle.contrato.contratoTipoCafe,
       cliente:
@@ -169,17 +174,24 @@ export async function PUT(request, { params }) {
       return Response.json({ error: "ID de entrega inválido" }, { status: 400 });
     }
 
-    const { contratoID, cantidadQQ, observaciones, pesoBrutoLb } = await request.json();
-    const cantidadNueva = Number(cantidadQQ);
+    // El oro no se digita: sale de la fórmula del producto con el peso bruto y los sacos
+    const { contratoID, observaciones, pesoBrutoLb, totalSacos } = await request.json();
 
-    if (!contratoID || !(cantidadNueva > 0) || observaciones === undefined) {
+    if (!contratoID || observaciones === undefined) {
       return Response.json({ error: "Faltan datos obligatorios" }, { status: 400 });
     }
 
     // El contrato es el de la entrega, no el que mande el cliente.
-    const leida = await prisma.detallecontrato.findUnique({ where: { detalleID }, select: { contratoID: true } });
+    const leida = await prisma.detallecontrato.findUnique({
+      where: { detalleID },
+      select: { contratoID: true, totalSacos: true, contrato: { select: { contratoTipoCafe: true } } },
+    });
     if (!leida) return Response.json({ error: "No se encontró la entrega a modificar" }, { status: 404 });
     const idContrato = leida.contratoID;
+    const producto = await prisma.producto.findUnique({ where: { productID: leida.contrato.contratoTipoCafe } });
+    const calc = oroDesdeLibras(producto, pesoBrutoLb, totalSacos ?? leida.totalSacos);
+    if (!calc) return Response.json({ error: "Peso bruto obligatorio y, si el producto usa sacos, el total de sacos" }, { status: 400 });
+    const cantidadNueva = calc.oro;
 
     const resultado = await prisma.$transaction(async (tx) => {
       // Lo primero es bloquear el contrato: dos ediciones o entregas simultáneas se atienden una tras otra.
@@ -206,20 +218,16 @@ export async function PUT(request, { params }) {
         );
       }
 
-      // si cambia el oro sin libras nuevas, las libras se recalculan solas (estimadas desde el oro, con los sacos del movimiento original); el usuario no las toca
       const movOriginal = await movimientoOriginal(tx, [`EntregaContrato #${detalleID}`]);
       const sacos = Number(entregaOriginal.totalSacos ?? movOriginal?.cantidadSacos ?? 0); // los sacos guardados en la entrega; si es una entrega vieja sin dato, los del movimiento
-      const lbAuto = Number(pesoBrutoLb) > 0 || cantidadNueva === Number(entregaOriginal.cantidadQQ)
-        ? null
-        : await estimarLibras(tx, contrato.contratoTipoCafe, cantidadNueva, sacos);
 
       const entregaActualizada = await tx.detallecontrato.update({
         where: { detalleID },
         data: {
           cantidadQQ: cantidadNueva, observaciones: observaciones || null, fecha: new Date(),
-          ...(Number(pesoBrutoLb) > 0
-            ? { pesoBrutoLb: Number(pesoBrutoLb), pesoEstimado: false }
-            : lbAuto !== null && { pesoBrutoLb: lbAuto, pesoEstimado: true }),
+          pesoBrutoLb: Number(pesoBrutoLb),
+          pesoEstimado: false,
+          totalSacos: calc.usaSacos ? calc.sacos : entregaOriginal.totalSacos,
         },
       });
 

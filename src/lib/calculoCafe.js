@@ -92,3 +92,24 @@ export function calcularPesoSecado(pesoInicial, humedadInicial, humedadFinal) {
 
   return truncarDosDecimalesSinRedondear(pesoFinal).toFixed(2);
 }
+
+/**
+ * Oro a partir del peso bruto y los sacos con los datos del producto (la misma fórmula de compras y entregas).
+ * Devuelve null si faltan datos obligatorios: peso bruto, y sacos cuando el producto tiene tara.
+ */
+export function oroDesdeLibras(producto, pesoBrutoLb, totalSacos, descuentoPrimero = false) {
+  const lb = Number(pesoBrutoLb);
+  const usaSacos = Number(producto?.tara) > 0;
+  const sacos = usaSacos ? Number(totalSacos) : 0;
+  if (!producto || !(lb > 0) || (usaSacos && !(sacos > 0))) return null;
+  const oro = Number(
+    calcularCafeDesdeProducto(
+      lb,
+      sacos,
+      { data: { tara: Number(producto.tara) || 0, descuento: Number(producto.descuento) || 0, factorOro: Number(producto.factorOro) || 1 } },
+      0,
+      descuentoPrimero,
+    ).oro,
+  );
+  return oro > 0 ? { oro, sacos, usaSacos } : null;
+}

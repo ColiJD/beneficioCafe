@@ -3,9 +3,10 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../setup/db.mjs";
+import { oroDesdeLibras } from "@/lib/calculoCafe";
 import { usuarioConPermisos, borrarUsuariosDePrueba, borrarCompras } from "./helpers.mjs";
 
-let op, cli, comp, prod, saldosAntes, saldosLbAntes;
+let op, cli, comp, prod, prodFila, saldosAntes, saldosLbAntes;
 const compras = [], depositos = [], contratos = [], contratosSalida = [], detalles = [], detallesSalida = [];
 const NOTA = "QA libras";
 const num = (v) => (v == null ? null : Number(v));
@@ -16,6 +17,7 @@ before(async () => {
   comp = await prisma.compradores.findFirst({ select: { compradorId: true } });
   const invs = await prisma.inventariocliente.findMany({ orderBy: { cantidadQQ: "desc" } });
   prod = invs[0].productoID;
+  prodFila = await prisma.producto.findUnique({ where: { productID: prod } });
   saldosAntes = Object.fromEntries(invs.map((i) => [i.productoID, Number(i.cantidadQQ)]));
   saldosLbAntes = Object.fromEntries(invs.map((i) => [i.productoID, Number(i.pesoBrutoLb)]));
 });
@@ -149,7 +151,7 @@ test("VENTA directa guarda libras; cambiar el oro sin libras las borra; con libr
   assert.equal(num((await leerCompra(id)).compraPesoBrutoLb), 175);
 });
 
-test("DEPÓSITO guarda libras y descuento primero; editar el oro recalcula las libras solas (estimadas)", async () => {
+test("DEPÓSITO guarda libras y descuento primero; editar exige libras y calcula el oro con la fórmula", async () => {
   const body = (extra = {}) => ({
     clienteID: cli.clienteID, depositoTipoCafe: prod, depositoCantidadQQ: 2, depositoTotalSacos: 1,
     depositoEn: "Bodega", depositoDescripcion: NOTA, depositoRetencion: 1.92, ...extra,
@@ -162,20 +164,20 @@ test("DEPÓSITO guarda libras y descuento primero; editar el oro recalcula las l
   assert.equal(d.depositoDescuentoPrimero, true);
   assert.equal(d.depositoPesoEstimado, false);
 
-  const e1 = await op.pedir(`/api/deposito/${d.depositoID}`, { method: "PUT", body: { cantidadQQ: 3, observaciones: NOTA } });
-  assert.equal(e1.status, 200, e1.texto.slice(0, 200));
-  let x = await prisma.deposito.findUnique({ where: { depositoID: d.depositoID } });
-  assert.ok(num(x.depositoPesoBrutoLb) > 0, "otro oro sin libras nuevas: se recalculan solas");
-  assert.equal(x.depositoPesoEstimado, true);
-  assert.equal(x.depositoDescuentoPrimero, true, "el descuento primero no se toca al editar el oro");
+  // sin libras no se puede editar: el oro no se digita
+  const sinLb = await op.pedir(`/api/deposito/${d.depositoID}`, { method: "PUT", body: { observaciones: NOTA } });
+  assert.equal(sinLb.status, 400, sinLb.texto.slice(0, 200));
 
-  const e2 = await op.pedir(`/api/deposito/${d.depositoID}`, { method: "PUT", body: { cantidadQQ: 3, observaciones: NOTA, pesoBrutoLb: 390 } });
-  assert.equal(e2.status, 200, e2.texto.slice(0, 200));
-  x = await prisma.deposito.findUnique({ where: { depositoID: d.depositoID } });
+  const e1 = await op.pedir(`/api/deposito/${d.depositoID}`, { method: "PUT", body: { observaciones: NOTA, pesoBrutoLb: 390, totalSacos: 1 } });
+  assert.equal(e1.status, 200, e1.texto.slice(0, 200));
+  const x = await prisma.deposito.findUnique({ where: { depositoID: d.depositoID } });
   assert.equal(num(x.depositoPesoBrutoLb), 390);
+  assert.equal(x.depositoPesoEstimado, false);
+  assert.equal(num(x.depositoCantidadQQ), oroDesdeLibras(prodFila, 390, 1, true).oro, "el oro sale de la fórmula (con el descuento primero guardado)");
+  assert.equal(x.depositoDescuentoPrimero, true, "el descuento primero no se toca al editar");
 });
 
-test("ENTREGA de contrato de compra guarda libras; editar el oro sin libras las recalcula (estimadas)", async () => {
+test("ENTREGA de contrato de compra guarda libras; editar exige libras y calcula el oro", async () => {
   const modelo = await prisma.contrato.findFirst();
   assert.ok(modelo, "se necesita un contrato de ejemplo en desarrollo");
   const c = await prisma.contrato.create({
@@ -195,20 +197,20 @@ test("ENTREGA de contrato de compra guarda libras; editar el oro sin libras las 
   detalles.push(id);
   assert.equal(num((await prisma.detallecontrato.findUnique({ where: { detalleID: id } })).pesoBrutoLb), 130);
 
-  const e1 = await op.pedir(`/api/contratos/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, cantidadQQ: 0.5, observaciones: NOTA } });
-  assert.equal(e1.status, 200, e1.texto.slice(0, 200));
-  const auto = await prisma.detallecontrato.findUnique({ where: { detalleID: id } });
-  assert.ok(num(auto.pesoBrutoLb) > 0, "otro oro sin libras nuevas: se recalculan solas");
-  assert.equal(auto.pesoEstimado, true);
+  assert.equal(num((await prisma.detallecontrato.findUnique({ where: { detalleID: id } })).totalSacos), 1, "la entrega guarda sus sacos");
 
-  const e2 = await op.pedir(`/api/contratos/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, cantidadQQ: 0.5, observaciones: NOTA, pesoBrutoLb: 65 } });
-  assert.equal(e2.status, 200, e2.texto.slice(0, 200));
+  const sinLb = await op.pedir(`/api/contratos/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, observaciones: NOTA } });
+  assert.equal(sinLb.status, 400, sinLb.texto.slice(0, 200));
+
+  const e1 = await op.pedir(`/api/contratos/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, observaciones: NOTA, pesoBrutoLb: 65, totalSacos: 1 } });
+  assert.equal(e1.status, 200, e1.texto.slice(0, 200));
   const x = await prisma.detallecontrato.findUnique({ where: { detalleID: id } });
   assert.equal(num(x.pesoBrutoLb), 65);
   assert.equal(x.pesoEstimado, false);
+  assert.equal(num(x.cantidadQQ), oroDesdeLibras(prodFila, 65, 1).oro, "el oro sale de la fórmula");
 });
 
-test("ENTREGA de contrato de salida guarda libras; editar el oro sin libras las recalcula", async () => {
+test("ENTREGA de contrato de salida guarda libras; editar exige libras y calcula el oro", async () => {
   const c = await prisma.contratoSalida.create({
     data: {
       compradorID: comp.compradorId, contratoFecha: new Date(), contratoMovimiento: "Salida", // el único contrato de salida de desarrollo está anulado: se crea uno vigente
@@ -226,11 +228,14 @@ test("ENTREGA de contrato de salida guarda libras; editar el oro sin libras las 
   detallesSalida.push(id);
   assert.equal(num((await prisma.detalleContratoSalida.findUnique({ where: { detalleID: id } })).pesoBrutoLb), 140);
 
-  const e1 = await op.pedir(`/api/contratoSalida/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, cantidadQQ: 0.5, observaciones: NOTA } });
-  assert.equal(e1.status, 200, e1.texto.slice(0, 200));
-  assert.ok(num((await prisma.detalleContratoSalida.findUnique({ where: { detalleID: id } })).pesoBrutoLb) > 0, "otro oro sin libras nuevas: se recalculan solas");
+  assert.equal(num((await prisma.detalleContratoSalida.findUnique({ where: { detalleID: id } })).totalSacos), 1, "la entrega guarda sus sacos");
 
-  const e2 = await op.pedir(`/api/contratoSalida/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, cantidadQQ: 0.5, observaciones: NOTA, pesoBrutoLb: 70 } });
-  assert.equal(e2.status, 200, e2.texto.slice(0, 200));
-  assert.equal(num((await prisma.detalleContratoSalida.findUnique({ where: { detalleID: id } })).pesoBrutoLb), 70);
+  const sinLb = await op.pedir(`/api/contratoSalida/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, observaciones: NOTA } });
+  assert.equal(sinLb.status, 400, sinLb.texto.slice(0, 200));
+
+  const e1 = await op.pedir(`/api/contratoSalida/detallecontrato/${id}`, { method: "PUT", body: { contratoID: c.contratoID, observaciones: NOTA, pesoBrutoLb: 70, totalSacos: 1 } });
+  assert.equal(e1.status, 200, e1.texto.slice(0, 200));
+  const x = await prisma.detalleContratoSalida.findUnique({ where: { detalleID: id } });
+  assert.equal(num(x.pesoBrutoLb), 70);
+  assert.equal(num(x.cantidadQQ), oroDesdeLibras(prodFila, 70, 1).oro, "el oro sale de la fórmula");
 });

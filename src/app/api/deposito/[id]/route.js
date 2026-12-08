@@ -1,12 +1,12 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
+import { oroDesdeLibras } from "@/lib/calculoCafe";
 import {
   ErrorNegocio,
   esAnulado,
   moverInventario,
   movimientoOriginal,
-  estimarLibras,
   noAnulado,
   pesoMov,
   redondear,
@@ -88,19 +88,11 @@ export async function PUT(request, { params }) {
       return Response.json({ error: "ID de depósito inválido" }, { status: 400 });
     }
 
-    // ✅ Usar los nombres que envía el front
-    const { cantidadQQ, observaciones, pesoBrutoLb } = await request.json();
+    // El oro no se digita: sale de la fórmula del producto con el peso bruto y los sacos
+    const { observaciones, pesoBrutoLb, totalSacos } = await request.json();
 
-    if (cantidadQQ === undefined || observaciones === undefined) {
+    if (observaciones === undefined) {
       return Response.json({ error: "Faltan datos obligatorios" }, { status: 400 });
-    }
-
-    const cantidad = parseFloat(cantidadQQ);
-    if (isNaN(cantidad) || cantidad <= 0) {
-      return Response.json(
-        { error: "La cantidad en QQ debe ser un número mayor que cero" },
-        { status: 400 },
-      );
     }
 
     const resultado = await prisma.$transaction(async (tx) => {
@@ -123,10 +115,10 @@ export async function PUT(request, { params }) {
         );
       }
 
-      // si cambia el oro sin libras nuevas, las libras se recalculan solas (estimadas desde el oro); el usuario no las toca
-      const lbAuto = Number(pesoBrutoLb) > 0 || cantidad === Number(depositoOriginal.depositoCantidadQQ)
-        ? null
-        : await estimarLibras(tx, depositoOriginal.depositoTipoCafe, cantidad, depositoOriginal.depositoTotalSacos);
+      const producto = await tx.producto.findUnique({ where: { productID: depositoOriginal.depositoTipoCafe } });
+      const calc = oroDesdeLibras(producto, pesoBrutoLb, totalSacos ?? depositoOriginal.depositoTotalSacos, depositoOriginal.depositoDescuentoPrimero);
+      if (!calc) throw new ErrorNegocio("Peso bruto obligatorio y, si el producto usa sacos, el total de sacos");
+      const cantidad = calc.oro;
 
       const depositoActualizado = await tx.deposito.update({
         where: { depositoID },
@@ -135,14 +127,14 @@ export async function PUT(request, { params }) {
           depositoDescripcion: observaciones || "",
           depositoRetencionQQ: cantidad * 0.96,
           depositoFecha: new Date(),
-          ...(Number(pesoBrutoLb) > 0
-            ? { depositoPesoBrutoLb: Number(pesoBrutoLb), depositoPesoEstimado: false }
-            : lbAuto !== null && { depositoPesoBrutoLb: lbAuto, depositoPesoEstimado: true }),
+          depositoTotalSacos: calc.usaSacos ? calc.sacos : depositoOriginal.depositoTotalSacos,
+          depositoPesoBrutoLb: Number(pesoBrutoLb),
+          depositoPesoEstimado: false,
         },
       });
 
       const diferenciaQQ = redondear(cantidad - Number(depositoOriginal.depositoCantidadQQ));
-      // libras antes y después (reales si están guardadas, si no estimadas desde el oro)
+      // libras antes (reales si estaban guardadas, si no estimadas) y después (las digitadas)
       const tipoCafe = depositoOriginal.depositoTipoCafe;
       const antes = await pesoMov(tx, tipoCafe, depositoOriginal.depositoCantidadQQ, depositoOriginal.depositoTotalSacos, depositoOriginal.depositoPesoBrutoLb);
       const despues = await pesoMov(tx, tipoCafe, cantidad, depositoActualizado.depositoTotalSacos, depositoActualizado.depositoPesoBrutoLb);
@@ -202,6 +194,9 @@ export async function GET(request, context) {
           select: {
             productID: true,
             productName: true,
+            tara: true,
+            descuento: true,
+            factorOro: true,
           },
         },
       },
@@ -220,6 +215,9 @@ export async function GET(request, context) {
       depositoRetencionQQ: deposito.depositoRetencionQQ,
       depositoDescripcion: deposito.depositoDescripcion,
       depositoFecha: deposito.depositoFecha,
+      depositoPesoBrutoLb: deposito.depositoPesoEstimado ? null : deposito.depositoPesoBrutoLb, // las libras estimadas no se muestran: hay que digitar las reales
+      depositoTotalSacos: deposito.depositoTotalSacos,
+      depositoDescuentoPrimero: deposito.depositoDescuentoPrimero,
       cliente: deposito.cliente,
       producto: deposito.producto,
     };

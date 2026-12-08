@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
-import { ErrorNegocio, bloquearContrato, esAnulado, estimarLibras, noAnulado, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { truncarDosDecimalesSinRedondear, oroDesdeLibras } from "@/lib/calculoCafe";
+import { ErrorNegocio, bloquearContrato, esAnulado, noAnulado, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 export async function DELETE(req, { params }) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA"]);
@@ -135,6 +135,9 @@ export async function GET(req, context) {
               select: {
                 productID: true,
                 productName: true,
+                tara: true,
+                descuento: true,
+                factorOro: true,
               },
             },
           },
@@ -155,6 +158,8 @@ export async function GET(req, context) {
       cantidadQQ: detalle.cantidadQQ,
       precioQQ: detalle.precioQQ,
       observaciones: detalle.observaciones,
+      pesoBrutoLb: detalle.pesoBrutoLb,
+      totalSacos: detalle.totalSacos,
       contratoID: detalle.contratoSalida.contratoID,
       contratoTipoCafe: detalle.contratoSalida.contratoTipoCafe,
       cliente: detalle.contratoSalida.compradores.compradorNombre || null,
@@ -193,9 +198,10 @@ export async function PUT(request, { params }) {
       );
     }
 
-    const { contratoID, cantidadQQ, observaciones, pesoBrutoLb } = await request.json();
+    // El oro no se digita: sale de la fórmula del producto con el peso bruto y los sacos
+    const { contratoID, observaciones, pesoBrutoLb, totalSacos } = await request.json();
 
-    if (!contratoID || !cantidadQQ || observaciones === undefined) {
+    if (!contratoID || observaciones === undefined) {
       return Response.json(
         { error: "Faltan datos obligatorios" },
         { status: 400 },
@@ -245,7 +251,12 @@ export async function PUT(request, { params }) {
     }
 
     const contratoCantidadQQ = Number(contrato.contratoCantidadQQ);
-    const cantidadNueva = truncarDosDecimalesSinRedondear(Number(cantidadQQ));
+    const producto = await prisma.producto.findUnique({ where: { productID: contrato.contratoTipoCafe } });
+    const calc = oroDesdeLibras(producto, pesoBrutoLb, totalSacos ?? entregaOriginal.totalSacos);
+    if (!calc) {
+      return Response.json({ error: "Peso bruto obligatorio y, si el producto usa sacos, el total de sacos" }, { status: 400 });
+    }
+    const cantidadNueva = truncarDosDecimalesSinRedondear(calc.oro);
 
     // 3️⃣ Transacción. Con el contrato bloqueado se recalcula todo: dos ediciones o entregas simultáneas
     // del mismo contrato se atienden una tras otra y la segunda ve lo que ya hizo la primera.
@@ -266,14 +277,9 @@ export async function PUT(request, { params }) {
 
       const diferencia = truncarDosDecimalesSinRedondear(cantidadNueva - Number(entrega.cantidadQQ));
 
-      // libras antes y después (reales si están guardadas, si no estimadas desde el oro); misma regla que el update de abajo
-      // si cambia el oro sin libras nuevas, las libras se recalculan solas (estimadas desde el oro); el usuario no las toca
-      const lbAuto = Number(pesoBrutoLb) > 0 || cantidadNueva === Number(entrega.cantidadQQ)
-        ? null
-        : await estimarLibras(tx, contrato.contratoTipoCafe, cantidadNueva, Number(entrega.totalSacos || 0));
-      const lbNuevoReal = Number(pesoBrutoLb) > 0 ? Number(pesoBrutoLb) : lbAuto ?? entrega.pesoBrutoLb;
+      // libras antes (reales si estaban guardadas, si no estimadas) y después (las digitadas)
       const antes = await pesoMov(tx, contrato.contratoTipoCafe, entrega.cantidadQQ, Number(entrega.totalSacos || 0), entrega.pesoBrutoLb);
-      const despues = await pesoMov(tx, contrato.contratoTipoCafe, cantidadNueva, Number(entrega.totalSacos || 0), lbNuevoReal);
+      const despues = await pesoMov(tx, contrato.contratoTipoCafe, cantidadNueva, calc.sacos, Number(pesoBrutoLb));
       const diferenciaLb = Math.round((despues.pesoBrutoLb - antes.pesoBrutoLb) * 100) / 100;
 
       if (diferencia !== 0 || diferenciaLb !== 0) {
@@ -291,7 +297,7 @@ export async function PUT(request, { params }) {
             referenciaID: idContrato,
             cantidadQQ: Math.abs(diferencia),
             pesoBrutoLb: Math.abs(diferenciaLb),
-            pesoEstimado: !(Number(pesoBrutoLb) > 0),
+            pesoEstimado: false,
             nota: `Ajuste por edición de entrega #${detalleID} (Producto: ${contrato.contratoTipoCafe})`,
           },
         });
@@ -304,9 +310,8 @@ export async function PUT(request, { params }) {
           cantidadQQ: cantidadNueva,
           observaciones: observaciones || null,
           fecha: new Date(),
-          ...(Number(pesoBrutoLb) > 0
-            ? { pesoBrutoLb: Number(pesoBrutoLb) }
-            : lbAuto !== null && { pesoBrutoLb: lbAuto }),
+          pesoBrutoLb: Number(pesoBrutoLb),
+          totalSacos: calc.usaSacos ? calc.sacos : entrega.totalSacos,
         },
       });
 
