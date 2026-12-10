@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
 import { oroDesdeLibras } from "@/lib/calculoCafe";
+import { exigirSinClasificar } from "@/lib/lotes";
 import {
   ErrorNegocio,
   bloquearContrato,
@@ -39,6 +40,7 @@ export async function DELETE(req, { params }) {
         where: { referenciaTipo: ref, tipoMovimiento: "Ajuste" },
       });
       const entrada = movimiento.tipoMovimiento === "Entrada";
+      if (entrada) await exigirSinClasificar(tx, movimiento.movimientoID);
       const total = redondear(
         Number(movimiento.cantidadQQ) + ajustes.reduce((a, m) => a + Number(m.cantidadQQ), 0),
       );
@@ -219,6 +221,7 @@ export async function PUT(request, { params }) {
       }
 
       const movOriginal = await movimientoOriginal(tx, [`EntregaContrato #${detalleID}`]);
+      if (redondear(cantidadNueva - Number(entregaOriginal.cantidadQQ)) !== 0) await exigirSinClasificar(tx, movOriginal?.movimientoID);
       const sacos = Number(entregaOriginal.totalSacos ?? movOriginal?.cantidadSacos ?? 0); // los sacos guardados en la entrega; si es una entrega vieja sin dato, los del movimiento
 
       const entregaActualizada = await tx.detallecontrato.update({

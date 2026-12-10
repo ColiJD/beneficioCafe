@@ -15,7 +15,7 @@ import {
   respuestaError,
   TX_ESPERA,
 } from "@/lib/inventarioMov";
-import { devolverLotes, tieneLotes } from "@/lib/lotes";
+import { devolverLotes, exigirSinClasificar, tieneLotes } from "@/lib/lotes";
 
 const refs = (id) => [`Compra directa #${id}`, `Venta directa #${id}`];
 
@@ -35,6 +35,7 @@ export async function DELETE(req, { params }) {
       if (!movimiento) throw new ErrorNegocio("Movimiento de inventario no encontrado", 404);
 
       const entrada = movimiento.tipoMovimiento === "Entrada";
+      if (entrada) await exigirSinClasificar(tx, movimiento.movimientoID);
       const signo = entrada ? -1 : 1; // anular una compra resta, anular una venta devuelve
       await moverInventario(
         tx,
@@ -149,6 +150,10 @@ export async function PUT(request, { params }) {
       const productoAnterior = Number(compraExistente.compraTipoCafe);
       if (signo === -1 && (await tieneLotes(tx, "VENTA", compraId)) && (productoNuevo !== productoAnterior || redondear(cantidadQQNueva) !== redondear(qqAnterior))) {
         throw new ErrorNegocio("Esta venta salió de lotes: no se puede cambiar la cantidad ni el café. Anúlela y regístrela de nuevo.");
+      }
+
+      if (signo === 1 && (productoNuevo !== productoAnterior || redondear(cantidadQQNueva) !== redondear(qqAnterior))) {
+        await exigirSinClasificar(tx, (await movimientoOriginal(tx, refs(compraId)))?.movimientoID);
       }
 
       const compraActualizada = await tx.compra.update({

@@ -14,6 +14,26 @@ export async function siguienteCodigo(tx, cosecha) {
   return base + String(Number(n) + 1).padStart(3, "0");
 }
 
+// Ingresos al inventario (Entrada) posteriores al corte del saldo anterior, con lo que falta por clasificar.
+// Una compra directa trae su proveedor; el resto se completa en la ficha.
+// Se excluye el café que vuelve de un secado hecho con lote: ya tiene su propio lote.
+export const SQL_PENDIENTES = `
+  SELECT m.movimientoID, m.fecha, m.referenciaTipo, m.cantidadQQ, m.cantidadSacos, ic.productoID, p.productName AS producto,
+         c.clienteID, c.compradorID,
+         TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente,
+         co.compradorNombre AS comprador,
+         COALESCE((SELECT SUM(l.cantidadQQ) FROM lote l WHERE l.referenciaTipo = 'MOVIMIENTO' AND l.referenciaID = m.movimientoID AND l.origen <> 'SALDO_ANTERIOR' AND l.estado <> 'Anulado'), 0) AS clasificadoQQ
+  FROM movimientoinventario m
+  JOIN inventariocliente ic ON ic.inventarioClienteID = m.inventarioClienteID
+  JOIN producto p ON p.productID = ic.productoID
+  LEFT JOIN compra c ON m.referenciaTipo LIKE 'Compra directa%' AND c.compraId = m.referenciaID
+  LEFT JOIN cliente cl ON cl.clienteID = c.clienteID
+  LEFT JOIN compradores co ON co.compradorId = c.compradorID
+  LEFT JOIN secado sd ON m.referenciaTipo LIKE '%Secado #%' AND sd.secadoId = m.referenciaID
+  WHERE m.tipoMovimiento = 'Entrada'
+    AND sd.loteID IS NULL
+    AND m.movimientoID > (SELECT COALESCE(MAX(referenciaID), 0) FROM lote WHERE origen = 'SALDO_ANTERIOR')`;
+
 /** Valida la ficha de clasificación; devuelve los datos limpios o lanza ErrorNegocio. */
 export function validarFicha(b) {
   const id = (v, nombre) => {
@@ -143,6 +163,13 @@ export async function devolverLotes(tx, tipo, referenciaID) {
     await moverLote(tx, f.loteID, Number(f.cantidadQQ));
     await tx.$executeRaw`UPDATE lotemovimiento SET revertido = 1 WHERE loteMovID = ${f.loteMovID}`;
   }
+}
+
+/** Un ingreso ya clasificado no se anula ni cambia de cantidad: primero se anula su lote en Clasificar café (así lotes e inventario no se descuadran). */
+export async function exigirSinClasificar(tx, movimientoID) {
+  if (!movimientoID) return;
+  const [l] = await tx.$queryRaw`SELECT codigo FROM lote WHERE referenciaTipo = 'MOVIMIENTO' AND referenciaID = ${Number(movimientoID)} AND origen <> 'SALDO_ANTERIOR' AND estado <> 'Anulado' LIMIT 1`;
+  if (l) throw new ErrorNegocio(`Este ingreso ya está clasificado en el lote ${l.codigo}: anule el lote en Clasificar café antes de modificarlo o anularlo`);
 }
 
 /** ¿La venta/entrega salió de lotes? Entonces no se cambia su cantidad ni su café: se anula y se registra otra. */

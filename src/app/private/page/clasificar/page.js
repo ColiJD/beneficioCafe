@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Table, Button, Modal, Input, InputNumber, Select, Tag, Tabs, Popconfirm, Space, Switch, message } from "antd";
+import { Table, Button, Modal, Input, InputNumber, Select, Tag, Tabs, Popconfirm, Space, Switch, Timeline, message } from "antd";
 import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
 import usePermisos from "@/components/usePermisos";
@@ -19,11 +19,15 @@ export default function ClasificarPage() {
   const [form, setForm] = useState(null); // ingreso elegido + campos de la ficha
   const [guardando, setGuardando] = useState(false);
   const [verAnulados, setVerAnulados] = useState(false); // los lotes anulados no estorban en la lista: se ven solo si se pide
+  const [traza, setTraza] = useState(null); // historia del lote que se está consultando
+  const [cuadre, setCuadre] = useState([]); // inventario contra lotes, por producto
   const [msg, ctx] = message.useMessage();
 
   const cargar = async () => {
     const r = await fetch("/api/clasificar");
     if (r.ok) setDatos(await r.json());
+    const c = await fetch("/api/clasificar/cuadre");
+    if (c.ok) setCuadre(await c.json());
   };
   const cargarCatalogos = async () => {
     const [variedad, calidad, finca] = await Promise.all(["variedad", "calidad", "finca"].map((t) => fetch(`/api/catalogos/${t}`).then((r) => (r.ok ? r.json() : []))));
@@ -62,6 +66,13 @@ export default function ClasificarPage() {
     cargar();
   };
 
+  const verTraza = async (l) => {
+    const r = await fetch(`/api/clasificar/${l.loteID}/trazabilidad`);
+    const d = await r.json();
+    if (!r.ok) return msg.error(d.error || "No se pudo consultar el lote");
+    setTraza(d);
+  };
+
   const puedeCrear = puedeEnModulo(acc, "clasificar", "crear");
   const puedeEditar = puedeEnModulo(acc, "clasificar", "editar");
   const puedeAnular = puedeEnModulo(acc, "clasificar", "eliminar");
@@ -86,10 +97,11 @@ export default function ClasificarPage() {
     { title: "QQ", dataIndex: "cantidadQQ", align: "right", render: qq },
     { title: "Saldo QQ", dataIndex: "saldoQQ", align: "right", render: qq },
     {
-      title: "", render: (_, l) => l.origen === "CLASIFICACION" && l.estado !== "Anulado" && (
+      title: "", render: (_, l) => (
         <Space size="small">
-          {puedeEditar && <Button size="small" onClick={() => editar(l)}>Modificar</Button>}
-          {puedeAnular && (
+          <Button size="small" onClick={() => verTraza(l)}>Trazabilidad</Button>
+          {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeEditar && <Button size="small" onClick={() => editar(l)}>Modificar</Button>}
+          {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeAnular && (
             <Popconfirm title={`¿Anular el lote ${l.codigo}?`} description="El café vuelve a Por clasificar. Solo se puede si el lote no se ha usado." okText="Anular" cancelText="No" onConfirm={() => anular(l)}>
               <Button size="small" danger>Anular</Button>
             </Popconfirm>
@@ -111,7 +123,40 @@ export default function ClasificarPage() {
             <Table rowKey="loteID" size="small" dataSource={verAnulados ? datos.lotes : datos.lotes.filter((l) => l.estado !== "Anulado")} columns={lotes} pagination={{ pageSize: 20 }} />
           </>
         ) },
+        { key: "c", label: `Cuadre${cuadre.some((f) => f.diferencia) ? " ⚠" : ""}`, children: (
+          <>
+            <p>El inventario de cada café debe ser igual a lo que está en lotes clasificados, más el saldo anterior y lo que falta por clasificar. Una diferencia es un movimiento que no pasó por los lotes.</p>
+            <Table rowKey="productoID" size="small" dataSource={cuadre} pagination={false}
+              columns={[
+                { title: "Producto", dataIndex: "producto" },
+                { title: "Inventario (QQ)", dataIndex: "inventarioQQ", align: "right", render: qq },
+                { title: "En lotes", dataIndex: "enLotes", align: "right", render: qq },
+                { title: "Saldo anterior", dataIndex: "saldoAnterior", align: "right", render: qq },
+                { title: "Por clasificar", dataIndex: "porClasificar", align: "right", render: qq },
+                { title: "Diferencia", dataIndex: "diferencia", align: "right", render: (d) => <Tag color={d ? "red" : "green"}>{qq(d)}</Tag> },
+              ]} />
+          </>
+        ) },
       ]} />
+      <Modal open={!!traza} title={traza ? `Trazabilidad · ${traza.lote.codigo}` : ""} footer={null} width={720} onCancel={() => setTraza(null)}>
+        {traza && (
+          <>
+            <p>
+              <b>{traza.lote.producto}</b> · {qq(traza.lote.cantidadQQ)} QQ · saldo {qq(traza.lote.saldoQQ)} QQ · {traza.lote.estado}<br />
+              Variedad: {traza.lote.variedad ?? "—"} · Calidad: {traza.lote.calidad ?? "—"} · Finca: {traza.lote.finca ?? "—"} · Humedad: {traza.lote.humedad == null ? "—" : `${traza.lote.humedad.toFixed(2)} %`}<br />
+              Proveedor: {proveedor(traza.lote)}
+            </p>
+            <Timeline items={[
+              ...traza.madres.map((m) => ({ children: <>Viene del lote <b>{m.codigo}</b> ({m.origen === "SALDO_ANTERIOR" ? "saldo anterior" : m.producto}) · {qq(m.cantidadQQ)} QQ</> })),
+              ...(traza.origen ? [{ color: "green", children: <>{traza.origen.tipo}: <b>{traza.origen.texto}</b> · {dia(traza.origen.fecha)} · {qq(traza.origen.cantidadQQ)} QQ</> }] : []),
+              { color: "green", children: <>Lote creado el {dia(traza.lote.fecha)} · {qq(traza.lote.cantidadQQ)} QQ</> },
+              ...traza.secados.map((x) => ({ children: <>Secado #{x.secadoId} {x.rol === "produjo" ? "produjo este lote" : "consumió este lote"} · {dia(x.fechaInicio)} · {x.estado} · entró {qq(x.cantidadEntradaQQ)} QQ{x.cantidadSalidaQQ != null && <> · salió {qq(x.cantidadSalidaQQ)} QQ</>}</> })),
+              ...traza.consumos.map((c) => ({ color: c.revertido ? "gray" : "red", children: <>{({ VENTA: "Venta directa", ENTREGA: "Entrega de contrato", LIQSALIDA: "Liquidación de salida", TRANSFERENCIA: "Transferencia" })[c.referenciaTipo] ?? c.referenciaTipo} #{c.referenciaID} · {dia(c.creadoEn)} · {qq(c.cantidadQQ)} QQ{c.detalle && <> · {c.detalle}</>}{c.revertido && <Tag style={{ marginLeft: 6 }}>revertido</Tag>}</> })),
+              ...traza.derivados.map((d) => ({ children: <>Dio origen al lote <b>{d.codigo}</b> ({d.origen === "SECADO" ? "secado" : "clasificación"}) · {qq(d.cantidadQQ)} QQ · saldo {qq(d.saldoQQ)} QQ{d.estado === "Anulado" && <Tag color="red" style={{ marginLeft: 6 }}>anulado</Tag>}</> })),
+            ]} />
+          </>
+        )}
+      </Modal>
       <Modal open={!!form} title={form ? (form.loteID ? `Modificar lote ${form.codigo} · ${form.producto}` : `Clasificar · ${form.producto} · ${form.referenciaTipo}`) : ""} okText={form?.loteID ? "Guardar cambios" : "Crear lote"} cancelText="Cancelar" confirmLoading={guardando} onOk={guardar} onCancel={() => setForm(null)}>
         {form && (
           <>

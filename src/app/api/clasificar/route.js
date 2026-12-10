@@ -1,27 +1,7 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, TX_ESPERA, redondear, respuestaError } from "@/lib/inventarioMov";
-import { siguienteCodigo, validarFicha } from "@/lib/lotes";
-
-// Ingresos al inventario (Entrada) posteriores al corte del saldo anterior, con lo que falta por clasificar.
-// Una compra directa trae su proveedor; el resto se completa en la ficha.
-// Se excluye el café que vuelve de un secado hecho con lote: ya tiene su propio lote.
-const PENDIENTES = `
-  SELECT m.movimientoID, m.fecha, m.referenciaTipo, m.cantidadQQ, m.cantidadSacos, ic.productoID, p.productName AS producto,
-         c.clienteID, c.compradorID,
-         TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente,
-         co.compradorNombre AS comprador,
-         COALESCE((SELECT SUM(l.cantidadQQ) FROM lote l WHERE l.referenciaTipo = 'MOVIMIENTO' AND l.referenciaID = m.movimientoID AND l.origen <> 'SALDO_ANTERIOR' AND l.estado <> 'Anulado'), 0) AS clasificadoQQ
-  FROM movimientoinventario m
-  JOIN inventariocliente ic ON ic.inventarioClienteID = m.inventarioClienteID
-  JOIN producto p ON p.productID = ic.productoID
-  LEFT JOIN compra c ON m.referenciaTipo LIKE 'Compra directa%' AND c.compraId = m.referenciaID
-  LEFT JOIN cliente cl ON cl.clienteID = c.clienteID
-  LEFT JOIN compradores co ON co.compradorId = c.compradorID
-  LEFT JOIN secado sd ON m.referenciaTipo LIKE '%Secado #%' AND sd.secadoId = m.referenciaID
-  WHERE m.tipoMovimiento = 'Entrada'
-    AND sd.loteID IS NULL
-    AND m.movimientoID > (SELECT COALESCE(MAX(referenciaID), 0) FROM lote WHERE origen = 'SALDO_ANTERIOR')`;
+import { siguienteCodigo, validarFicha, SQL_PENDIENTES as PENDIENTES } from "@/lib/lotes";
 
 export async function GET(req) {
   const s = await checkRole(req);
