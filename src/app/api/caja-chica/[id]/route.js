@@ -21,6 +21,8 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: "ID inválido" }, { status: 400 });
     }
 
+    const [ligado] = await prisma.$queryRaw`SELECT compraId FROM caja_chica WHERE id = ${id}`;
+    if (ligado?.compraId) throw new ErrorNegocio(`No se puede modificar ni eliminar: este movimiento pertenece a la compra directa #${ligado.compraId}. Si se registró mal, anule la compra #${ligado.compraId} en Registros > Compras (la caja recupera lo pagado) y vuelva a registrarla.`);
     const data = await request.json();
     const { descripcion, monto, tipo } = data;
 
@@ -62,6 +64,8 @@ export async function DELETE(request, { params }) {
       return NextResponse.json({ error: "ID inválido" }, { status: 400 });
     }
 
+    const [ligado] = await prisma.$queryRaw`SELECT compraId FROM caja_chica WHERE id = ${id}`;
+    if (ligado?.compraId) throw new ErrorNegocio(`No se puede modificar ni eliminar: este movimiento pertenece a la compra directa #${ligado.compraId}. Si se registró mal, anule la compra #${ligado.compraId} en Registros > Compras (la caja recupera lo pagado) y vuelva a registrarla.`);
     await prisma.caja_chica.delete({
       where: { id },
     });

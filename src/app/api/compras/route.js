@@ -3,6 +3,7 @@ import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 import { validarFlete } from "@/lib/flete";
 import { aplicarAbono, bloquearDeudas, moduloDeDeuda, validarAbono } from "@/lib/abonoDeuda";
+import { avisarSaldo, salidaPorCompra, validarPagoCaja } from "@/lib/cajaCompra";
 import { getPermisos } from "@/lib/permisos";
 import { puedeEnModulo } from "@/lib/modulos";
 import { Prisma } from "@prisma/client";
@@ -41,6 +42,9 @@ export async function POST(request, req) {
       compraFlete,
       compraAbono,
       compraAbonoTipo,
+      pagoCaja,
+      pagoMonto,
+      confirmarSinSaldo,
       compraDescripcion,
       compraEn,
     } = body;
@@ -66,6 +70,12 @@ export async function POST(request, req) {
       if (!puedeEnModulo(acc, moduloDeDeuda(tipoAbono), "crear")) {
         throw new ErrorNegocio("No tiene permiso para abonar a esta deuda.", 403);
       }
+    }
+    const pago = validarPagoCaja(pagoCaja, pagoMonto, compraTotal, abono);
+    if (pago.modo !== "NINGUNO") {
+      // pagar o dejar pendiente mueve la caja chica: exige también ese permiso
+      const acc = await getPermisos(sessionOrResponse.user.id);
+      if (!puedeEnModulo(acc, "caja-chica", "crear")) throw new ErrorNegocio("No tiene permiso para registrar en la caja chica.", 403);
     }
     const hoy = new Date();
     const fechaSolo = new Date(
@@ -93,6 +103,7 @@ export async function POST(request, req) {
         compraPorcDano: Number(compraPorcDano) || 0,
         compraDescuentoPrimero: compraDescuentoPrimero === true,
         compraRebajaUva: Number(compraRebajaUva) || 0,
+        compraPendiente: pago.pendiente,
         compraEn,
         compraDescripcion: compraDescripcion || "",
       },
@@ -135,6 +146,9 @@ export async function POST(request, req) {
 
     // el abono no se guarda en la compra ni se descuenta de compraTotal: vive en los movimientos de la deuda, enlazados por compraId
     if (abono > 0) await aplicarAbono(tx, tipoAbono, clienteID, abono, nuevaCompra.compraId);
+    // lo que se paga hoy sale de la caja chica; lo pendiente queda en la compra hasta pagarlo desde Caja chica
+    await avisarSaldo(tx, pago.pagado, confirmarSinSaldo === true);
+    await salidaPorCompra(tx, nuevaCompra, pago.pagado, sessionOrResponse.user.id);
     return { ...nuevaCompra, compraAbono: abono, compraAbonoTipo: tipoAbono };
     }, TX_ESPERA);
 

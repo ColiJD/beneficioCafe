@@ -9,6 +9,8 @@ import {
   Table,
   DatePicker,
   Spin,
+  Modal,
+  InputNumber,
 } from "antd";
 import dayjs from "dayjs";
 import Formulario from "@/components/Formulario";
@@ -38,6 +40,7 @@ export default function CajaChicaPage() {
   const [loading, setLoading] = useState(false);
 
   const [messageApi, contextHolder] = message.useMessage();
+  const [modalApi, modalCtx] = Modal.useModal();
   const messageApiRef = useRef(messageApi);
 
   const cargarMovimientos = async (fecha) => {
@@ -64,8 +67,57 @@ export default function CajaChicaPage() {
     }
   };
 
+  // Compras con pago pendiente: se pagan desde aquí y el pago sale de la caja de hoy
+  const [pendientes, setPendientes] = useState([]);
+  const [pagando, setPagando] = useState(null); // { compraId, cliente, compraPendiente }
+  const [montoPago, setMontoPago] = useState(0);
+
+  const cargarPendientes = async () => {
+    try {
+      const res = await fetch("/api/caja-chica/pendientes");
+      if (res.ok) setPendientes(await res.json());
+      else messageApiRef.current.error("No se pudieron cargar los pagos pendientes");
+    } catch {
+      messageApiRef.current.error("No se pudieron cargar los pagos pendientes");
+    }
+  };
+
+  const pagarPendiente = async (forzar = false) => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/caja-chica/pendientes/${pagando.compraId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monto: montoPago, confirmarSinSaldo: forzar }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        if (err.saldoInsuficiente) {
+          return modalApi.confirm({
+            zIndex: 2000,
+            title: "Saldo insuficiente en la caja chica",
+            content: `La caja chica tiene L. ${formatNumber(err.saldo)} y este pago es de L. ${formatNumber(err.monto)}. ¿Desea continuar de todos modos? La caja quedará en negativo.`,
+            okText: "Continuar",
+            cancelText: "Cancelar",
+            onOk: () => pagarPendiente(true),
+          });
+        }
+        return messageApiRef.current.error(err.error || "Error al registrar el pago");
+      }
+      messageApiRef.current.success("Pago registrado en la caja chica");
+      setPagando(null);
+      await Promise.all([cargarMovimientos(), cargarPendientes()]);
+      window.dispatchEvent(new Event("caja-chica-updated"));
+    } catch {
+      messageApiRef.current.error("Error de red o servidor");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   useEffect(() => {
     cargarMovimientos();
+    cargarPendientes();
   }, []);
 
   // Derived state for filtered movements
@@ -277,7 +329,9 @@ export default function CajaChicaPage() {
         await cargarMovimientos();
         window.dispatchEvent(new Event("caja-chica-updated"));
       } else {
-        messageApiRef.current.error("Error al eliminar");
+        // el servidor explica por qué no se puede y qué hacer
+        const err = await res.json().catch(() => ({}));
+        messageApiRef.current.error({ content: err.error || "No se pudo eliminar el movimiento", duration: 8 });
       }
     } catch {
       messageApiRef.current.error("Error de red o servidor");
@@ -314,6 +368,7 @@ export default function CajaChicaPage() {
       align: "right",
       render: (m) => `L. ${formatNumber(m)}`,
     },
+    { title: "Registró", dataIndex: ["users", "userName"], render: (u) => u || "—" },
     {
       title: "Acciones",
       key: "acciones",
@@ -359,6 +414,7 @@ export default function CajaChicaPage() {
   return (
     <ProtectedPage allowedRoles={["ADMIN", "GERENCIA", "COLABORADORES"]}>
       {contextHolder}
+      {modalCtx}
 
       {/* Formulario */}
       <div className="mb-6">
@@ -450,6 +506,60 @@ export default function CajaChicaPage() {
           </Button>
         </Popconfirm></ProtectedButton>
       </div>
+
+      {/* Pagos pendientes de compras directas */}
+      {pendientes.length > 0 && (
+        <div className="mb-6">
+          <h3 className="mb-2 font-semibold">Pagos pendientes de compras ({pendientes.length})</h3>
+          <Table
+            dataSource={pendientes}
+            rowKey="compraId"
+            bordered
+            size="small"
+            pagination={false}
+            scroll={{ x: "max-content" }}
+            columns={[
+              { title: "Compra", dataIndex: "compraId", render: (id) => `#${id}` },
+              // compraFecha se guarda como medianoche UTC: se toma solo el día, porque en hora local (UTC-6) caería en el día anterior
+              { title: "Fecha", dataIndex: "compraFecha", render: (f) => dayjs(String(f).slice(0, 10)).format("DD/MM/YYYY") },
+              { title: "Cliente", dataIndex: "cliente" },
+              { title: "Total compra", dataIndex: "compraTotal", align: "right", render: (m) => `L. ${formatNumber(m)}` },
+              { title: "Pendiente", dataIndex: "compraPendiente", align: "right", render: (m) => `L. ${formatNumber(m)}` },
+              {
+                title: "Acciones",
+                key: "pagar",
+                render: (_, r) => (
+                  <ProtectedButton accion="crear">
+                    <Button type="primary" size="small" onClick={() => { setPagando(r); setMontoPago(r.compraPendiente); }}>
+                      Pagar
+                    </Button>
+                  </ProtectedButton>
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
+      <Modal
+        open={!!pagando}
+        title={`Pagar compra #${pagando?.compraId ?? ""} - ${pagando?.cliente ?? ""}`}
+        okText="Registrar pago"
+        cancelText="Cancelar"
+        confirmLoading={submitting}
+        onOk={() => pagarPendiente()}
+        onCancel={() => setPagando(null)}
+      >
+        <p>Pendiente: L. {formatNumber(pagando?.compraPendiente ?? 0)}. Puede pagar todo o una parte; el pago sale de la caja chica de hoy.</p>
+        <InputNumber
+          value={montoPago}
+          onChange={(v) => setMontoPago(v ?? 0)}
+          min={0.01}
+          max={pagando?.compraPendiente}
+          precision={2}
+          addonBefore="L."
+          style={{ width: "100%" }}
+        />
+      </Modal>
 
       {/* Tabla */}
       <Spin spinning={loading} tip="Cargando movimientos...">

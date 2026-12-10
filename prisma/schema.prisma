@@ -143,6 +143,7 @@ model compra {
   compraPorcDano         Decimal   @default(0.00) @db.Decimal(5, 2) // % de daño que se descontó del oro
   compraDescuentoPrimero Boolean   @default(false) // el descuento se aplicó a todo el peso antes de restar los sacos
   compraRebajaUva        Decimal   @default(0.00) @db.Decimal(15, 2) // rebaja en Lps del Café Uva, ya descontada de compraTotal
+  compraPendiente        Decimal   @default(0.00) @db.Decimal(15, 2) // lo que falta pagarle al cliente desde la caja chica (total menos abono menos lo ya pagado)
   compraEn            String?      @db.VarChar(20)
   compraDescripcion   String?      @db.VarChar(200)
   cliente             cliente?     @relation(fields: [clienteID], references: [clienteID], onDelete: NoAction, onUpdate: NoAction, map: "compra_ibfk_1")
@@ -150,6 +151,7 @@ model compra {
   compradores         compradores? @relation(fields: [compradorID], references: [compradorId], onDelete: NoAction, onUpdate: NoAction, map: "fk_compra_comprador")
   movimientos_prestamo  movimientos_prestamo[]
   movimientos_anticipos movimientos_anticipos[]
+  caja_chica            caja_chica[]
 
   @@index([clienteID], map: "clienteID")
   @@index([compraTipoCafe], map: "compraTipoCafe")
@@ -443,9 +445,12 @@ model caja_chica {
   tipo        String   @db.VarChar(20)
   usuarioId   Int?
   estado      String   @default("Activo") @db.VarChar(20)
+  compraId    Int? // compra directa que originó el movimiento (pago o anulación)
   users       users?   @relation(fields: [usuarioId], references: [userId], onDelete: NoAction, onUpdate: NoAction)
+  compra      compra?  @relation(fields: [compraId], references: [compraId], onDelete: NoAction, onUpdate: NoAction, map: "fk_cajachica_compra")
 
   @@index([usuarioId], map: "usuarioId")
+  @@index([compraId], map: "fk_cajachica_compra")
 }
 
 model contratoSalida {

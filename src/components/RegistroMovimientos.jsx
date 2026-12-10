@@ -402,6 +402,7 @@ export default function RegistroMovimientos({ movimiento = "Entrada" }) {
         messageApiRef.current.success("Compra eliminada correctamente");
         // Recargar datos después de eliminar
         cargarDatos();
+        window.dispatchEvent(new Event("caja-chica-updated")); // la anulación devuelve a la caja lo que salió
       } else {
         messageApiRef.current.error(
           data.error || "Error al eliminar la compra",
