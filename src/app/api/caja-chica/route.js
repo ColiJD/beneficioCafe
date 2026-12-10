@@ -31,6 +31,7 @@ export async function GET(req) {
         where: {
           fecha: { lt: startOfDay },
           tipo: "Saldo Inicial",
+          estado: { not: "Anulado" },
         },
         orderBy: { fecha: "desc" },
       });
@@ -50,6 +51,7 @@ export async function GET(req) {
             lt: startOfDay,
           },
           tipo: { not: "Saldo Inicial" },
+          estado: { not: "Anulado" },
         },
       });
 
@@ -70,6 +72,7 @@ export async function GET(req) {
             lt: endOfDay,
           },
           tipo: "Saldo Inicial",
+          estado: { not: "Anulado" },
         },
       });
 

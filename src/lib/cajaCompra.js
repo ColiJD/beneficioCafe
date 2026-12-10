@@ -27,9 +27,9 @@ async function nombreCliente(tx, clienteID) {
 /** Efectivo que hay en la caja chica: último saldo inicial más las entradas y salidas desde entonces (igual que el saldo que muestra la pantalla). */
 export async function saldoCaja(tx) {
   const [r] = await tx.$queryRaw`
-    SELECT COALESCE((SELECT monto FROM caja_chica WHERE tipo = 'Saldo Inicial' ORDER BY fecha DESC, id DESC LIMIT 1), 0)
+    SELECT COALESCE((SELECT monto FROM caja_chica WHERE tipo = 'Saldo Inicial' AND estado <> 'Anulado' ORDER BY fecha DESC, id DESC LIMIT 1), 0)
          + COALESCE((SELECT SUM(CASE tipo WHEN 'Entrada' THEN monto WHEN 'Salida' THEN -monto ELSE 0 END) FROM caja_chica
-                     WHERE tipo <> 'Saldo Inicial' AND fecha >= COALESCE((SELECT fecha FROM caja_chica WHERE tipo = 'Saldo Inicial' ORDER BY fecha DESC, id DESC LIMIT 1), '1970-01-01')), 0) AS saldo`;
+                     WHERE tipo <> 'Saldo Inicial' AND estado <> 'Anulado' AND fecha >= COALESCE((SELECT fecha FROM caja_chica WHERE tipo = 'Saldo Inicial' AND estado <> 'Anulado' ORDER BY fecha DESC, id DESC LIMIT 1), '1970-01-01')), 0) AS saldo`;
   return redondear(r.saldo);
 }
 
@@ -72,7 +72,7 @@ export async function pagarPendiente(tx, compraId, monto, usuarioId, confirmarSi
 
 /** Al anular una compra: lo que ya salió de caja vuelve como Entrada (queda el historial) y el pendiente se cancela. */
 export async function revertirCajaDeCompra(tx, compraId, usuarioId) {
-  const [{ pagado }] = await tx.$queryRaw`SELECT COALESCE(SUM(monto), 0) pagado FROM caja_chica WHERE compraId = ${Number(compraId)} AND tipo = 'Salida'`;
+  const [{ pagado }] = await tx.$queryRaw`SELECT COALESCE(SUM(monto), 0) pagado FROM caja_chica WHERE compraId = ${Number(compraId)} AND tipo = 'Salida' AND estado <> 'Anulado'`;
   const monto = redondear(pagado);
   if (monto > 0) {
     await tx.caja_chica.create({

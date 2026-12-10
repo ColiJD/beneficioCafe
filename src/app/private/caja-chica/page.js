@@ -133,6 +133,7 @@ export default function CajaChicaPage() {
   // Calculate totals directly from filtered data
   const totales = movimientosFiltrados.reduce(
     (acc, mov) => {
+      if (mov.estado === "Anulado") return acc; // los anulados se muestran pero no suman
       const m = parseFloat(mov.monto);
       const movDate = dayjs(mov.fecha).format("YYYY-MM-DD");
 
@@ -326,13 +327,13 @@ export default function CajaChicaPage() {
     try {
       const res = await fetch(`/api/caja-chica/${id}`, { method: "DELETE" });
       if (res.ok) {
-        messageApiRef.current.success("Movimiento eliminado");
+        messageApiRef.current.success("Movimiento anulado");
         await cargarMovimientos();
         window.dispatchEvent(new Event("caja-chica-updated"));
       } else {
         // el servidor explica por qué no se puede y qué hacer
         const err = await res.json().catch(() => ({}));
-        messageApiRef.current.error({ content: err.error || "No se pudo eliminar el movimiento", duration: 8 });
+        messageApiRef.current.error({ content: err.error || "No se pudo anular el movimiento", duration: 8 });
       }
     } catch {
       messageApiRef.current.error("Error de red o servidor");
@@ -345,7 +346,16 @@ export default function CajaChicaPage() {
       dataIndex: "fecha",
       render: (f) => dayjs(f).format("DD/MM/YYYY"),
     },
-    { title: "Descripción", dataIndex: "descripcion" },
+    {
+      title: "Descripción",
+      dataIndex: "descripcion",
+      render: (d, r) => (r.estado === "Anulado" ? <span style={{ textDecoration: "line-through", opacity: 0.6 }}>{d}</span> : d),
+    },
+    {
+      title: "Estado",
+      dataIndex: "estado",
+      render: (e) => (e === "Anulado" ? <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-200 text-gray-700">Anulado</span> : "Activo"),
+    },
     {
       title: "Tipo",
       dataIndex: "tipo",
@@ -373,11 +383,12 @@ export default function CajaChicaPage() {
     {
       title: "Acciones",
       key: "acciones",
-      render: (_, record) => (
+      render: (_, record) => record.estado === "Anulado" ? null : (
         <Space size="small">
           <BotonEditar onClick={() => handleEdit(record)} />
           <ProtectedButton accion="eliminar"><Popconfirm
-            title="¿Eliminar movimiento?"
+            title="¿Anular movimiento?"
+            description="Queda en la tabla como Anulado y deja de contar en el saldo."
             okText="Sí"
             cancelText="No"
             onConfirm={() => handleDelete(record.id)}

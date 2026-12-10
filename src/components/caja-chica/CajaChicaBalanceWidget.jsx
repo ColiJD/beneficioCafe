@@ -23,6 +23,7 @@ export default function CajaChicaBalanceWidget({ collapsed }) {
         let salidas = 0;
 
         data.forEach((mov) => {
+          if (mov.estado === "Anulado") return; // los anulados no cuentan
           const m = parseFloat(mov.monto);
           if (mov.tipo === "Saldo Inicial") {
             if (!hasSaldoInicial) {
