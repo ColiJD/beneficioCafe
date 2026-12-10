@@ -7,6 +7,7 @@ import tasa from "@/img/tasa.png";
 import {
   matricial,
   MATRICIAL,
+  bajarMatricial,
   logoBlancoNegro,
   numeroALetras,
   cleanText,
@@ -164,7 +165,7 @@ export const exportVentaDirecta = async (formState) => {
 
     const bodyProductos = productos.map((p) => [
       { content: cleanText(p.nombre), styles: { textColor: rojo } },
-      { content: formatNumber(p.cantidad), styles: { textColor: rojo } },
+      { content: formatNumber(p.cantidad, undefined, true), styles: { textColor: rojo } },
       {
         content: `L. ${formatNumber(p.precio)}`,
         styles: { textColor: rojo },
@@ -239,7 +240,8 @@ export const exportVentaDirecta = async (formState) => {
     startY += mat ? 28 : 80;
 
     const firmaWidth = 150;
-    const firmaY = startY;
+    // En la matricial las firmas van al pie de la hoja (arriba del pie de página); si el contenido es largo, quedan debajo de él.
+    const firmaY = mat ? Math.max(startY, doc.internal.pageSize.getHeight() - 44) : startY;
     doc.line(leftMargin, firmaY, leftMargin + firmaWidth, firmaY);
     doc.text("FIRMA", leftMargin + firmaWidth / 2 - 20, firmaY + 12);
 
@@ -268,12 +270,12 @@ export const exportVentaDirecta = async (formState) => {
     doc.text(
       `${empresa.nombre} - ${empresa.ciudad}, ${empresa.pais}`,
       pageWidth / 2,
-      offsetY + pageHeight * 0.45,
+      mat ? doc.internal.pageSize.getHeight() - 14 : offsetY + pageHeight * 0.45,
       { align: "center" },
     );
   };
 
-  drawComprobante(0);
+  drawComprobante(mat ? bajarMatricial() : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
 

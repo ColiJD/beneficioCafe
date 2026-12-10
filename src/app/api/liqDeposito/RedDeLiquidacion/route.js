@@ -17,6 +17,7 @@ export async function GET(req) {
         liqCatidadQQ: true,
         liqPrecio: true,
         liqTotalLps: true,
+        liqRebajaUva: true,
         liqDescripcion: true,
         liqEn: true,
         liqMovimiento: true,

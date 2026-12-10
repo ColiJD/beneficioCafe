@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
+import { pesoMov } from "@/lib/inventarioMov";
 
 export async function POST(req) {
   const sessionOrResponse = await checkRole(req, [
@@ -11,7 +12,7 @@ export async function POST(req) {
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
     const body = await req.json();
-    const { cantidadQQ, nota } = body;
+    const { cantidadQQ, nota, pesoSalidaLb, pesoEntradaLb } = body;
     const fromProductID = Number(body.fromProductID);
     const toProductID = Number(body.toProductID);
 
@@ -58,22 +59,26 @@ export async function POST(req) {
 
       // 🔹 4c️⃣ Procesar la transferencia
       // Reducir inventario origen (condicionado al saldo por si cambió en paralelo)
+      // libras digitadas (reales) o, si no vienen, estimadas desde el oro
+      const pesoSalida = await pesoMov(tx, fromProductID, cantidad, 0, pesoSalidaLb);
+      const pesoEntrada = await pesoMov(tx, toProductID, cantidad, 0, pesoEntradaLb);
       const bajado = await tx.inventariocliente.updateMany({
-        where: { productoID: fromProductID, cantidadQQ: { gte: cantidad } },
-        data: { cantidadQQ: { decrement: cantidad } },
+        where: { productoID: fromProductID, cantidadQQ: { gte: cantidad }, pesoBrutoLb: { gte: pesoSalida.pesoBrutoLb } },
+        data: { cantidadQQ: { decrement: cantidad }, pesoBrutoLb: { decrement: pesoSalida.pesoBrutoLb } },
       });
       if (bajado.count === 0) {
-        return { ok: false, error: "No hay suficiente inventario para transferir" };
+        return { ok: false, error: "No hay suficiente inventario (QQ o peso bruto) para transferir" };
       }
 
       // Actualizar inventario destino
       const inventarioDestino = await tx.inventariocliente.upsert({
         where: { productoID: toProductID },
-        update: { cantidadQQ: { increment: cantidad } },
+        update: { cantidadQQ: { increment: cantidad }, pesoBrutoLb: { increment: pesoEntrada.pesoBrutoLb } },
         create: {
           productoID: toProductID,
           cantidadQQ: cantidad,
           cantidadSacos: 0,
+          pesoBrutoLb: pesoEntrada.pesoBrutoLb,
         },
       });
 
@@ -86,6 +91,7 @@ export async function POST(req) {
           referenciaID: toProductID,
           cantidadQQ: cantidad,
           cantidadSacos: 0,
+          ...pesoSalida,
           nota:
             nota ||
             `Transferencia de ${cantidad} QQ desde producto #${fromProductID} hacia producto #${toProductID}`,
@@ -101,6 +107,7 @@ export async function POST(req) {
           referenciaID: fromProductID,
           cantidadQQ: cantidad,
           cantidadSacos: 0,
+          ...pesoEntrada,
           nota: `Entrada por transferencia desde producto #${fromProductID}`,
         },
       });

@@ -1,8 +1,8 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
+import { truncarDosDecimalesSinRedondear, oroDesdeLibras } from "@/lib/calculoCafe";
 import { devolverLotes, tieneLotes } from "@/lib/lotes";
-import { ErrorNegocio, bloquearContrato, esAnulado, noAnulado, moverInventario, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { ErrorNegocio, bloquearContrato, esAnulado, noAnulado, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 export async function DELETE(req, { params }) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA"]);
@@ -41,15 +41,18 @@ export async function DELETE(req, { params }) {
       const productoID = registro.contratoSalida.contratoTipoCafe;
 
       // Buscamos o creamos el inventario global para este producto
+      const peso = await pesoMov(tx, productoID, registro.cantidadQQ, 0, registro.pesoBrutoLb);
       const inventarioDestino = await tx.inventariocliente.upsert({
         where: { productoID },
         update: {
           cantidadQQ: { increment: Number(registro.cantidadQQ) },
+          pesoBrutoLb: { increment: peso.pesoBrutoLb },
         },
         create: {
           productoID,
           cantidadQQ: Number(registro.cantidadQQ),
           cantidadSacos: 0,
+          pesoBrutoLb: peso.pesoBrutoLb,
         },
       });
 
@@ -63,6 +66,7 @@ export async function DELETE(req, { params }) {
           referenciaTipo: "Anulación Entrega Contrato",
           referenciaID: registro.contratoID,
           cantidadQQ: Number(registro.cantidadQQ),
+          ...peso,
           nota: `Anulación de entrega #${detalleID} (Producto: ${productoID})`,
         },
       });
@@ -134,6 +138,9 @@ export async function GET(req, context) {
               select: {
                 productID: true,
                 productName: true,
+                tara: true,
+                descuento: true,
+                factorOro: true,
               },
             },
           },
@@ -154,6 +161,8 @@ export async function GET(req, context) {
       cantidadQQ: detalle.cantidadQQ,
       precioQQ: detalle.precioQQ,
       observaciones: detalle.observaciones,
+      pesoBrutoLb: detalle.pesoBrutoLb,
+      totalSacos: detalle.totalSacos,
       contratoID: detalle.contratoSalida.contratoID,
       contratoTipoCafe: detalle.contratoSalida.contratoTipoCafe,
       cliente: detalle.contratoSalida.compradores.compradorNombre || null,
@@ -192,9 +201,10 @@ export async function PUT(request, { params }) {
       );
     }
 
-    const { contratoID, cantidadQQ, observaciones } = await request.json();
+    // El oro no se digita: sale de la fórmula del producto con el peso bruto y los sacos
+    const { contratoID, observaciones, pesoBrutoLb, totalSacos } = await request.json();
 
-    if (!contratoID || !cantidadQQ || observaciones === undefined) {
+    if (!contratoID || observaciones === undefined) {
       return Response.json(
         { error: "Faltan datos obligatorios" },
         { status: 400 },
@@ -244,7 +254,12 @@ export async function PUT(request, { params }) {
     }
 
     const contratoCantidadQQ = Number(contrato.contratoCantidadQQ);
-    const cantidadNueva = truncarDosDecimalesSinRedondear(Number(cantidadQQ));
+    const producto = await prisma.producto.findUnique({ where: { productID: contrato.contratoTipoCafe } });
+    const calc = oroDesdeLibras(producto, pesoBrutoLb, totalSacos ?? entregaOriginal.totalSacos);
+    if (!calc) {
+      return Response.json({ error: "Peso bruto obligatorio y, si el producto usa sacos, el total de sacos" }, { status: 400 });
+    }
+    const cantidadNueva = truncarDosDecimalesSinRedondear(calc.oro);
 
     // 3️⃣ Transacción. Con el contrato bloqueado se recalcula todo: dos ediciones o entregas simultáneas
     // del mismo contrato se atienden una tras otra y la segunda ve lo que ya hizo la primera.
@@ -269,19 +284,27 @@ export async function PUT(request, { params }) {
         throw new ErrorNegocio("Esta entrega salió de lotes: no se puede cambiar la cantidad. Anúlela y regístrela de nuevo.");
       }
 
-      if (diferencia !== 0) {
+      // libras antes (reales si estaban guardadas, si no estimadas) y después (las digitadas)
+      const antes = await pesoMov(tx, contrato.contratoTipoCafe, entrega.cantidadQQ, Number(entrega.totalSacos || 0), entrega.pesoBrutoLb);
+      const despues = await pesoMov(tx, contrato.contratoTipoCafe, cantidadNueva, calc.sacos, Number(pesoBrutoLb));
+      const diferenciaLb = Math.round((despues.pesoBrutoLb - antes.pesoBrutoLb) * 100) / 100;
+
+      if (diferencia !== 0 || diferenciaLb !== 0) {
         // Más entrega = resta (solo si el inventario alcanza); menos entrega = devuelve
-        const inventario = await moverInventario(tx, contrato.contratoTipoCafe, -diferencia);
+        const sube = diferencia !== 0 ? diferencia > 0 : diferenciaLb > 0;
+        const inventario = await moverInventario(tx, contrato.contratoTipoCafe, -diferencia, 0, -diferenciaLb);
 
         await tx.movimientoinventario.create({
           data: {
             inventarioClienteID: inventario.inventarioClienteID,
-            tipoMovimiento: diferencia > 0 ? "Salida" : "Entrada",
+            tipoMovimiento: sube ? "Salida" : "Entrada",
             referenciaTipo: `Edición Entrega Contrato (${
-              diferencia > 0 ? "Inc" : "Dec"
+              sube ? "Inc" : "Dec"
             })`,
             referenciaID: idContrato,
             cantidadQQ: Math.abs(diferencia),
+            pesoBrutoLb: Math.abs(diferenciaLb),
+            pesoEstimado: false,
             nota: `Ajuste por edición de entrega #${detalleID} (Producto: ${contrato.contratoTipoCafe})`,
           },
         });
@@ -294,6 +317,8 @@ export async function PUT(request, { params }) {
           cantidadQQ: cantidadNueva,
           observaciones: observaciones || null,
           fecha: new Date(),
+          pesoBrutoLb: Number(pesoBrutoLb),
+          totalSacos: calc.usaSacos ? calc.sacos : entrega.totalSacos,
         },
       });
 

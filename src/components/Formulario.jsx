@@ -7,14 +7,16 @@ import "react-phone-input-2/lib/style.css";
 import { usePathname } from "next/navigation";
 import usePermisos from "@/components/usePermisos";
 import { puedeEnRuta, puedeEnModulo } from "@/lib/modulos";
+import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 // Funciones de formato
-export const formatNumber = (num, type) => {
+// sinRedondeo: muestra solo 2 decimales pero cortados (1.239 -> 1.23), sin redondear.
+export const formatNumber = (num, type, sinRedondeo = false) => {
   if (num === "" || num === null || num === undefined) return "";
   const n = parseFloat(num.toString().replace(/,/g, ""));
   if (isNaN(n)) return "";
   if (type === "integer") return Math.round(n).toLocaleString("es-HN");
-  return n.toLocaleString("es-HN", {
+  return (sinRedondeo === true ? truncarDosDecimalesSinRedondear(n) : n).toLocaleString("es-HN", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -145,7 +147,7 @@ export default function Formulario({
                 <Input
                   value={
                     f.readOnly
-                      ? formatNumber(f.value ?? "", f.type)
+                      ? formatNumber(f.value ?? "", f.type, f.sinRedondeo)
                       : rawValues[f.label] ?? f.value ?? ""
                   }
                   onChange={
@@ -225,7 +227,7 @@ export default function Formulario({
                     </Tooltip>
                   )}
                 </span>
-                <span>{f.resta ? "− " : ""}{formatNumber(f.value ?? "", f.type) || "0.00"}</span>
+                <span>{f.resta ? "− " : ""}{formatNumber(f.value ?? "", f.type, f.sinRedondeo) || "0.00"}</span>
               </div>
             );
           })}

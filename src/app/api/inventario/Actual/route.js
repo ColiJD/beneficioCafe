@@ -31,6 +31,7 @@ export async function GET(req) {
       productName: item.producto?.productName || "Desconocido",
       cantidadQQ: parseFloat(item.cantidadQQ.toString()),
       cantidadSacos: parseFloat(item.cantidadSacos.toString()),
+      pesoBrutoLb: parseFloat(item.pesoBrutoLb.toString()),
     }));
 
     return new Response(JSON.stringify(data), { status: 200 });

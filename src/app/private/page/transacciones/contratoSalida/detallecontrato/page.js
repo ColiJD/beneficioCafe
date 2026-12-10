@@ -1,4 +1,5 @@
 "use client";
+import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 import { useState, useMemo, useRef } from "react";
 import {
@@ -28,6 +29,7 @@ import { rangoInicial } from "../../../informe/reporteCliente/page";
 const { Title, Text } = Typography;
 import { useRouter } from "next/navigation";
 import { formatNumber } from "@/components/Formulario";
+import { camposLibras, oroEditado } from "../../contrato/detallecontrato/camposLibras";
 
 export default function Reportedetallecontrato() {
   const hoy = [dayjs().startOf("day"), dayjs().endOf("day")];
@@ -89,7 +91,8 @@ export default function Reportedetallecontrato() {
             contratoID: detalleSeleccionado.contratoID,
             clienteID: detalleSeleccionado.clienteID,
             tipoCafe: detalleSeleccionado.tipoCafe,
-            cantidadQQ: Number(values.cantidadQQ),
+            pesoBrutoLb: Number(values.pesoBrutoLb),
+            totalSacos: values.totalSacos !== undefined && values.totalSacos !== null ? Number(values.totalSacos) : undefined,
             precioQQ: Number(detalleSeleccionado.precioQQ),
             observaciones: values.observaciones,
           }),
@@ -175,7 +178,7 @@ export default function Reportedetallecontrato() {
       title: "Cantidad QQ",
       dataIndex: "cantidadQQ",
       align: "right",
-      render: (v) => <Text>{v.toFixed(2)}</Text>,
+      render: (v) => <Text>{truncarDosDecimalesSinRedondear(Number(v)).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>,
     },
     {
       title: "Precio QQ (Lps)",
@@ -335,16 +338,7 @@ export default function Reportedetallecontrato() {
     { label: "Comprador", key: "clienteLabel", editable: false },
     { label: "Contrato ID", key: "contratoID", editable: false },
     { label: "Producto", key: "productoLabel", editable: false },
-    {
-      label: "Cantidad QQ",
-      key: "cantidadQQ",
-      editable: true,
-      type: "number",
-      rules: [
-        { required: true, message: "Ingrese cantidad" },
-        { type: "number", min: 1, message: "Debe ser mayor a 0" },
-      ],
-    },
+    ...camposLibras(detalleSeleccionado?.producto),
     {
       label: "Precio QQ",
       key: "precioQQ",
@@ -357,7 +351,7 @@ export default function Reportedetallecontrato() {
       editable: false,
       render: (detalle, editValues) =>
         `L. ${formatNumber(
-          (editValues?.cantidadQQ ?? detalle.cantidadQQ) * detalle.precioQQ,
+          oroEditado(detalleSeleccionado?.producto, detalle, editValues) * detalle.precioQQ,
         )}`,
     },
     { label: "Observaciones", key: "observaciones", editable: true },

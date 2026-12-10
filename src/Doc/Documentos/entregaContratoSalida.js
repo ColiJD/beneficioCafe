@@ -7,6 +7,7 @@ import tasa from "@/img/tasa.png";
 import {
   matricial,
   MATRICIAL,
+  bajarMatricial,
   logoBlancoNegro,
   numeroALetras,
   processImageToGray,
@@ -164,7 +165,7 @@ export const exportEntregaContratoSalida = async (formState) => {
           { content: contratoID, styles: { textColor: rojo } },
           { content: tipoCafe, styles: { textColor: rojo } },
           {
-            content: formatNumber(quintalesIngresados),
+            content: formatNumber(quintalesIngresados, undefined, true),
             styles: { textColor: rojo },
           },
           {
@@ -220,7 +221,7 @@ export const exportEntregaContratoSalida = async (formState) => {
 
     // ======== BLOQUE DE FIRMAS ========
     const mitadAltura = pageHeight / 2;
-    const firmaBase = offsetY + mitadAltura - 25;
+    const firmaBase = (mat ? 0 : offsetY) + mitadAltura - 25;
     const firmaWidth = 150;
     const firmaY = firmaBase - 8;
 
@@ -255,7 +256,7 @@ export const exportEntregaContratoSalida = async (formState) => {
   };
 
   // Doble comprobante (arriba y abajo)
-  drawComprobante(0);
+  drawComprobante(mat ? bajarMatricial() : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
 

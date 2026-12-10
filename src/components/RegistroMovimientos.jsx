@@ -204,7 +204,7 @@ export default function RegistroMovimientos({ movimiento = "Entrada" }) {
       align: "center",
       dataIndex: "cantidadTotal",
       key: "cantidadTotal",
-      render: (val) => formatNumber(val),
+      render: (val) => formatNumber(val, undefined, true),
     },
     {
       title: "Total (Lps)",
@@ -242,7 +242,7 @@ export default function RegistroMovimientos({ movimiento = "Entrada" }) {
       dataIndex: "compraCantidadQQ",
       align: "center",
       key: "compraCantidadQQ",
-      render: (val) => formatNumber(val),
+      render: (val) => formatNumber(val, undefined, true),
     },
     {
       title: "Precio (Lps)",
@@ -466,7 +466,7 @@ export default function RegistroMovimientos({ movimiento = "Entrada" }) {
               cards={[
                 {
                   title: "Total (QQ)",
-                  value: formatNumber(totalQQ),
+                  value: formatNumber(totalQQ, undefined, true),
                 },
                 {
                   title: "Total (Lps)",
@@ -521,7 +521,7 @@ export default function RegistroMovimientos({ movimiento = "Entrada" }) {
                   {
                     label: "Total (QQ)",
                     key: "cantidadTotal",
-                    render: (val) => formatNumber(val),
+                    render: (val) => formatNumber(val, undefined, true),
                   },
                   {
                     label: "Total (Lps)",
@@ -542,7 +542,7 @@ export default function RegistroMovimientos({ movimiento = "Entrada" }) {
                   {
                     label: "Cantidad (QQ)",
                     key: "compraCantidadQQ",
-                    render: (val) => formatNumber(val),
+                    render: (val) => formatNumber(val, undefined, true),
                   },
                   {
                     label: "Precio (Lps/QQ)",

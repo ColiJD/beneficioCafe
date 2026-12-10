@@ -7,6 +7,7 @@ import {
   moverInventario,
   movimientoOriginal,
   redondear,
+  pesoMov,
   respuestaError,
 } from "@/lib/inventarioMov";
 import { tieneLotes } from "@/lib/lotes";
@@ -28,6 +29,7 @@ export async function PUT(request, { params }) {
       compraTipoCafe,
       compraCantidadQQ,
       compraTotalSacos,
+      compraPesoBrutoLb,
       compraPrecioQQ,
       compraTotal,
       compraDescripcion,
@@ -68,11 +70,22 @@ export async function PUT(request, { params }) {
           compraTipoCafe: productoNuevo,
           compraCantidadQQ: new Prisma.Decimal(cantidadQQNueva),
           compraTotalSacos: new Prisma.Decimal(cantidadSacosNueva),
+          // si cambia el oro sin libras nuevas, las libras guardadas ya no corresponden: se borran
+          ...(Number(compraPesoBrutoLb) > 0
+            ? { compraPesoBrutoLb: Number(compraPesoBrutoLb), compraPesoEstimado: false }
+            : cantidadQQNueva !== qqAnterior && { compraPesoBrutoLb: null, compraPesoEstimado: false }),
           compraPrecioQQ: new Prisma.Decimal(precioQQ),
           compraTotal: new Prisma.Decimal(totalCompra),
           compraDescripcion: compraDescripcion || "",
         },
       });
+
+      // Libras del movimiento: las anteriores salen del movimiento guardado; las nuevas, de la venta ya actualizada
+      const movimiento = await movimientoOriginal(tx, [`Venta directa #${ventaId}`]);
+      const lbAnterior = movimiento?.pesoBrutoLb != null
+        ? Number(movimiento.pesoBrutoLb)
+        : (await pesoMov(tx, productoAnterior, qqAnterior, sacosAnterior, ventaExistente.compraPesoBrutoLb)).pesoBrutoLb;
+      const peso = await pesoMov(tx, productoNuevo, cantidadQQNueva, cantidadSacosNueva, ventaActualizada.compraPesoBrutoLb);
 
       // Una venta resta del inventario: mismo producto = diferencia; otro producto = devolver el anterior y descontar del nuevo
       let inventario;
@@ -82,19 +95,20 @@ export async function PUT(request, { params }) {
           productoNuevo,
           qqAnterior - cantidadQQNueva,
           sacosAnterior - cantidadSacosNueva,
+          lbAnterior - peso.pesoBrutoLb,
         );
       } else {
-        await moverInventario(tx, productoAnterior, qqAnterior, sacosAnterior);
-        inventario = await moverInventario(tx, productoNuevo, -cantidadQQNueva, -cantidadSacosNueva);
+        await moverInventario(tx, productoAnterior, qqAnterior, sacosAnterior, lbAnterior);
+        inventario = await moverInventario(tx, productoNuevo, -cantidadQQNueva, -cantidadSacosNueva, -peso.pesoBrutoLb);
       }
 
       const datosMov = {
         inventarioClienteID: inventario.inventarioClienteID,
         cantidadQQ: new Prisma.Decimal(cantidadQQNueva),
         cantidadSacos: new Prisma.Decimal(cantidadSacosNueva),
+        ...peso,
         nota: `Venta actualizada - comprador ${compradorID}`,
       };
-      const movimiento = await movimientoOriginal(tx, [`Venta directa #${ventaId}`]);
       if (movimiento) {
         await tx.movimientoinventario.update({
           where: { movimientoID: movimiento.movimientoID },

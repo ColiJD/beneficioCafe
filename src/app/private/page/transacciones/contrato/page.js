@@ -85,7 +85,7 @@ export default function ContratoForm({ contratoID, clienteInicial = null, embebi
     const precio = parseFloat(formState.contratoPrecio);
     const cantidad = parseFloat(formState.contratoCantidadQQ);
     // 🔹 Calcular retención automática, ejemplo 5%
-    const retencion = cantidad - (cantidad * 0.04).toFixed(2);
+    const retencion = cantidad - cantidad * 0.04; // sin redondear
     setFormState((prev) => ({
       ...prev,
       // Si los valores no son números, el total será 0
@@ -156,6 +156,7 @@ export default function ContratoForm({ contratoID, clienteInicial = null, embebi
     {
       key: "contratoRetencion",
       label: "Retención (QOro)",
+      sinRedondeo: true,
       type: "Float",
       required: true,
       readOnly: true,
@@ -414,6 +415,7 @@ export default function ContratoForm({ contratoID, clienteInicial = null, embebi
               confirmLoading={submitting}
               fields={fields.map((f) => ({
                 label: f.label,
+                sinRedondeo: f.sinRedondeo,
                 value:
                   f.type === "select"
                     ? f.options?.find((o) => o.value === f.value?.value)?.label

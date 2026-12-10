@@ -1,4 +1,5 @@
 "use client";
+import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 import { useEffect, useState, useMemo } from "react";
 import {
@@ -148,6 +149,8 @@ export default function InventarioActualPage() {
     return {
       totalItems: filteredData.length,
       totalWeight: totalQQ,
+      // el café en lata se cuenta en latas, no en libras: no entra en el total de libras
+      totalLb: filteredData.filter(i => i.productName !== "Cafe Lata").reduce((acc, curr) => acc + (curr.pesoBrutoLb || 0), 0),
       activeProducts: filteredData.filter(i => i.cantidadQQ > 0).length
     };
   }, [filteredData]);
@@ -159,7 +162,7 @@ export default function InventarioActualPage() {
       { header: "ID", key: "productoID" },
       { header: "Producto / Variedad", key: "productName" },
       { header: "Existencia (QQ Oro)", key: "cantidadQQ", format: "numero", isTotal: true },
-      { header: "Sacos", key: "cantidadSacos", format: "numero", isTotal: true },
+      { header: "Peso bruto (lb)", key: "pesoBrutoLb", format: "numero", isTotal: true },
     ];
 
     const { generarReportePDF } = require("@/Doc/Reportes/FormatoDoc");
@@ -203,9 +206,24 @@ export default function InventarioActualPage() {
       render: (val) => (
         <div style={{ textAlign: "right" }}>
           <Text strong style={{ fontSize: "16px", color: val > 0 ? "#33200F" : "#6E6862" }}>
-            {val.toLocaleString("es-HN", { minimumFractionDigits: 2 })}
+            {truncarDosDecimalesSinRedondear(val).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </Text>
           <Text type="secondary" style={{ display: "block", fontSize: "10px" }}>QUINTALES ORO</Text>
+        </div>
+      )
+    },
+    {
+      title: "PESO BRUTO (LB)",
+      dataIndex: "pesoBrutoLb",
+      key: "pesoBrutoLb",
+      align: "right",
+      sorter: (a, b) => a.pesoBrutoLb - b.pesoBrutoLb,
+      render: (val) => (
+        <div style={{ textAlign: "right" }}>
+          <Text strong style={{ fontSize: "16px", color: val > 0 ? "#33200F" : "#6E6862" }}>
+            {Number(val || 0).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </Text>
+          <Text type="secondary" style={{ display: "block", fontSize: "10px" }}>LIBRAS</Text>
         </div>
       )
     },
@@ -239,7 +257,8 @@ export default function InventarioActualPage() {
   const columnsMobile = [
     { label: "Producto", key: "productName", render: (v) => <Text strong>{v}</Text> },
     { label: "ID", key: "productoID" },
-    { label: "Existencia", key: "cantidadQQ", render: (v) => <b>{v.toLocaleString()} QQ</b> },
+    { label: "Existencia", key: "cantidadQQ", render: (v) => <b>{truncarDosDecimalesSinRedondear(v).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} QQ</b> },
+    { label: "Peso bruto", key: "pesoBrutoLb", render: (v) => <b>{Number(v || 0).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} lb</b> },
   ];
 
   if (!mounted) return null;
@@ -265,7 +284,8 @@ export default function InventarioActualPage() {
             columns={[
               { title: "Fecha", dataIndex: "fecha", render: (f) => new Date(f).toLocaleDateString("es-HN") },
               { title: "Café", dataIndex: "productName" },
-              { title: "QQ", dataIndex: "cantidadQQ", align: "right", render: (v) => v.toLocaleString("es-HN", { minimumFractionDigits: 2 }) },
+              { title: "QQ", dataIndex: "cantidadQQ", align: "right", render: (v) => truncarDosDecimalesSinRedondear(v).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+              { title: "Peso bruto (lb)", dataIndex: "pesoBrutoLb", align: "right", render: (v, r) => (v == null ? "—" : `${Number(v).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${r.pesoEstimado ? " *" : ""}`) },
               { title: "Nota", dataIndex: "nota", ellipsis: true },
               {
                 title: "",
@@ -311,7 +331,7 @@ export default function InventarioActualPage() {
             form={formInicial}
             layout="vertical"
             onFinish={guardarInicial}
-            initialValues={editando ? { productoID: editando.productoID, cantidadQQ: editando.cantidadQQ, nota: editando.nota } : undefined}
+            initialValues={editando ? { productoID: editando.productoID, cantidadQQ: editando.cantidadQQ, pesoBrutoLb: editando.pesoEstimado ? undefined : editando.pesoBrutoLb, nota: editando.nota } : undefined}
           >
             <Form.Item name="productoID" label="Tipo de café" rules={[{ required: true, message: "Seleccione el tipo de café" }]}>
               <Select
@@ -323,6 +343,9 @@ export default function InventarioActualPage() {
               />
             </Form.Item>
             <Form.Item name="cantidadQQ" label="Cantidad (QQ)" rules={[{ required: true, message: "Ingrese la cantidad" }]}>
+              <InputNumber min={0.01} step={0.01} precision={2} style={{ width: "100%" }} />
+            </Form.Item>
+            <Form.Item name="pesoBrutoLb" label="Peso bruto (lb) (opcional)" extra="Si se deja vacío, se estima desde el oro.">
               <InputNumber min={0.01} step={0.01} precision={2} style={{ width: "100%" }} />
             </Form.Item>
             <Form.Item name="nota" label="Nota (opcional)">
@@ -376,17 +399,28 @@ export default function InventarioActualPage() {
           {/* Estaditicas */}
           <Col span={24}>
             <Row gutter={[12, 12]}>
-              <Col xs={12} sm={8}>
+              <Col xs={12} sm={6}>
                 <Card size="small" style={{ borderRadius: "12px", border: "none", boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)" }}>
                   <Statistic title="PRODUCTOS ACTIVOS" value={stats.activeProducts} prefix={<DropboxOutlined />} valueStyle={{ color: "#8A4B1F", fontWeight: 800 }} />
                 </Card>
               </Col>
-              <Col xs={12} sm={8}>
+              <Col xs={12} sm={6}>
                 <Card size="small" style={{ borderRadius: "12px", border: "none", boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)" }}>
                   <Statistic title="VARIEDADES" value={stats.totalItems} prefix={<ShoppingCartOutlined />} />
                 </Card>
               </Col>
-              <Col xs={24} sm={8}>
+              <Col xs={12} sm={6}>
+                <Card size="small" style={{ borderRadius: "15px", border: "none", background: "#6E6862" }}>
+                  <Statistic
+                    title={<span style={{ color: "#E8E2DA" }}>PESO BRUTO TOTAL (sin café en lata)</span>}
+                    value={stats.totalLb}
+                    suffix="lb"
+                    precision={2}
+                    valueStyle={{ color: "#fff", fontWeight: 900 }}
+                  />
+                </Card>
+              </Col>
+              <Col xs={12} sm={6}>
                 <Card size="small" style={{ borderRadius: "15px", border: "none", background: "#33200F" }}>
                   <Statistic 
                     title={<span style={{ color: "#6E6862" }}>CARGA TOTAL DISPONIBLE</span>} 

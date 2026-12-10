@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Button, Card, Checkbox, Col, Collapse, Input, Row, Space, Switch, message } from "antd";
+import { Button, Card, Checkbox, Col, Collapse, Input, InputNumber, Row, Space, Switch, message } from "antd";
 import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
 import { GRUPOS } from "@/lib/modulos";
 import { OPCIONES, TODAS } from "@/lib/empresa-cliente";
+import { CLAVE_AJUSTE_MATRICIAL, CLAVE_AJUSTE_VERTICAL, MATRICIAL, bajarMatricial } from "@/Doc/Documentos/funcionesdeDocumentos";
 
 const esOpcion = (k) => OPCIONES.some(([o]) => o === k);
 
@@ -20,6 +21,25 @@ const leer = (archivo) => new Promise((ok, mal) => {
   r.onerror = mal;
   r.readAsDataURL(archivo);
 });
+
+// Hoja de prueba: una caja donde saldrá el texto de los recibos (con el ajuste actual) para medir cuánto hay que mover
+async function imprimirPrueba() {
+  const { default: JsPDF } = await import("jspdf");
+  const doc = new JsPDF({ unit: "pt", format: [684, 396], orientation: "landscape" });
+  const x1 = MATRICIAL.izquierda, x2 = MATRICIAL.ancho - 45;
+  doc.setFont("courier", "bold").setFontSize(10);
+  const y1 = 8 + bajarMatricial(); // arriba de la caja = donde empieza el encabezado del recibo
+  doc.rect(x1, y1, x2 - x1, 360 - y1);
+  doc.text("PRUEBA: el recibo se imprime dentro de esta caja", x1 + 8, y1 + 20);
+  doc.text("Si la caja se corta a la derecha, mueva a la izquierda (mm negativos).", x1 + 8, y1 + 36);
+  doc.text("Si sobra margen a la izquierda, mueva a la derecha (mm positivos).", x1 + 8, y1 + 52);
+  doc.text("Si el encabezado queda muy arriba, baje el espacio (mm positivos).", x1 + 8, y1 + 68);
+  const f = document.createElement("iframe");
+  f.style.display = "none";
+  f.src = URL.createObjectURL(doc.output("blob"));
+  f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); };
+  document.body.appendChild(f);
+}
 
 function Imagen({ titulo, actual, nuevo, onElegir }) {
   return (
@@ -124,6 +144,18 @@ export default function EmpresaPage() {
                 cambiaFunciones(nueva.length === 1 && nueva[0] === TODAS ? null : nueva);
               }}>{nombre}</Checkbox></div>
           ))}
+        </Card>
+
+        <Card title="Calibrar impresora matricial (solo este equipo)" style={{ marginBottom: 16 }}>
+          <Space wrap>
+            Mover el recibo (mm, positivo = derecha):
+            <InputNumber step={1} defaultValue={(() => { try { return Number(localStorage.getItem(CLAVE_AJUSTE_MATRICIAL)) || 0; } catch { return 0; } })()}
+              onChange={(v) => { try { localStorage.setItem(CLAVE_AJUSTE_MATRICIAL, String(v || 0)); } catch {} }} />
+            Bajar el encabezado (mm extra, positivo = más abajo):
+            <InputNumber step={1} defaultValue={(() => { try { return Number(localStorage.getItem(CLAVE_AJUSTE_VERTICAL)) || 0; } catch { return 0; } })()}
+              onChange={(v) => { try { localStorage.setItem(CLAVE_AJUSTE_VERTICAL, String(v || 0)); } catch {} }} />
+            <Button onClick={imprimirPrueba}>Imprimir hoja de prueba</Button>
+          </Space>
         </Card>
 
       </div>

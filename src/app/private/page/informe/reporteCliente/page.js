@@ -146,7 +146,7 @@ export default function ReporteClientesEntradas() {
             const { totalQQ } = calcularTotalesCliente(r);
             return (
               <Text strong type={totalQQ > 0 ? "success" : "secondary"}>
-                {formatNumber(totalQQ)}
+                {formatNumber(totalQQ, undefined, true)}
               </Text>
             );
           },
@@ -194,7 +194,7 @@ export default function ReporteClientesEntradas() {
           onHeaderCell,
           render: (_, r) => (
             <Text type={r.compraCantidadQQ > 0 ? "success" : "secondary"}>
-              {formatNumber(r.compraCantidadQQ)}
+              {formatNumber(r.compraCantidadQQ, undefined, true)}
             </Text>
           ),
         },
@@ -222,7 +222,7 @@ export default function ReporteClientesEntradas() {
           onHeaderCell,
           render: (_, r) => (
             <Text type={r.contratoCantidadQQ > 0 ? "success" : "secondary"}>
-              {formatNumber(r.contratoCantidadQQ)}
+              {formatNumber(r.contratoCantidadQQ, undefined, true)}
             </Text>
           ),
         },
@@ -253,7 +253,7 @@ export default function ReporteClientesEntradas() {
           onHeaderCell,
           render: (_, r) => (
             <Text type={r.depositoCantidadQQ > 0 ? "success" : "secondary"}>
-              {formatNumber(r.depositoCantidadQQ)}
+              {formatNumber(r.depositoCantidadQQ, undefined, true)}
             </Text>
           ),
         },
@@ -284,7 +284,7 @@ export default function ReporteClientesEntradas() {
           onHeaderCell,
           render: (_, r) => (
             <Text type={r.depositoPendienteQQ > 0 ? "success" : "secondary"}>
-              {formatNumber(r.depositoPendienteQQ)}
+              {formatNumber(r.depositoPendienteQQ, undefined, true)}
             </Text>
           ),
           onCell: () => ({
@@ -301,7 +301,7 @@ export default function ReporteClientesEntradas() {
     {
       label: "Compra QQ",
       key: "compraCantidadQQ",
-      render: (v) => formatNumber(v),
+      render: (v) => formatNumber(v, undefined, true),
     },
     {
       label: "Compra Lps",
@@ -311,7 +311,7 @@ export default function ReporteClientesEntradas() {
     {
       label: "Contrato QQ",
       key: "contratoCantidadQQ",
-      render: (v) => formatNumber(v),
+      render: (v) => formatNumber(v, undefined, true),
     },
     {
       label: "Contrato Lps",
@@ -321,7 +321,7 @@ export default function ReporteClientesEntradas() {
     {
       label: "Depósito QQ",
       key: "depositoCantidadQQ",
-      render: (v) => formatNumber(v),
+      render: (v) => formatNumber(v, undefined, true),
     },
     {
       label: "Depósito Lps",
@@ -331,9 +331,9 @@ export default function ReporteClientesEntradas() {
     {
       label: "Depósito Pendiente QQ",
       key: "depositoPendienteQQ",
-      render: (v) => formatNumber(v),
+      render: (v) => formatNumber(v, undefined, true),
     },
-    { label: "Total QQ", key: "totalQQ", render: (v) => formatNumber(v) },
+    { label: "Total QQ", key: "totalQQ", render: (v) => formatNumber(v, undefined, true) },
     { label: "Total Lps", key: "totalLps", render: (v) => formatNumber(v) },
   ];
 
@@ -444,7 +444,7 @@ export default function ReporteClientesEntradas() {
                   },
                   {
                     titulo: "Total Quintales",
-                    valor: formatNumber(estadisticas.totalQQ),
+                    valor: formatNumber(estadisticas.totalQQ, undefined, true),
                     prefix: "QQ.",
                     color: "#1F6B4A",
                   },

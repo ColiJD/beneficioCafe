@@ -87,6 +87,8 @@ export async function POST(req) {
           referenciaTipo: `Inicio de Secado #${nuevoSecado.secadoId}`,
           referenciaID: nuevoSecado.secadoId,
           cantidadQQ: Number(cantidadEntradaQQ),
+          pesoBrutoLb: inventario.pesoMovido,
+          pesoEstimado: true,
           nota: "Salida de inventario por inicio de proceso de secado",
         }
       });

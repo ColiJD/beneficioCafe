@@ -1,4 +1,5 @@
 "use client";
+import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 import { Modal, Button } from "antd";
 
 export default function PreviewModal({
@@ -13,7 +14,7 @@ export default function PreviewModal({
   extraButtons = [],
 }) {
   // Formatea números con comas
-  const formatValue = (label, value) => {
+  const formatValue = (label, value, sinRedondeo = false) => {
     if (value === undefined || value === null || value === "") return "-";
 
     // No formatear estos campos
@@ -23,7 +24,7 @@ export default function PreviewModal({
 
     const numero = parseFloat(value);
     if (!isNaN(numero)) {
-      return numero.toLocaleString("en-US", {
+      return (sinRedondeo === true ? truncarDosDecimalesSinRedondear(numero) : numero).toLocaleString("en-US", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       });
@@ -57,7 +58,7 @@ export default function PreviewModal({
       {fields.map((field, index) => (
         <p key={index}>
           <strong>{field.label}:</strong>{" "}
-          {formatValue(field.label, field.value)}
+          {formatValue(field.label, field.value, field.sinRedondeo)}
         </p>
       ))}
     </Modal>

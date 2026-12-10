@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { ErrorNegocio, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { ErrorNegocio, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 import { validarFlete } from "@/lib/flete";
 import { aplicarAbono, bloquearDeudas, moduloDeDeuda, validarAbono } from "@/lib/abonoDeuda";
 import { getPermisos } from "@/lib/permisos";
@@ -34,6 +34,10 @@ export async function POST(request, req) {
       compraTotal,
       compraTotalSacos,
       compraRetencio,
+      compraPesoBrutoLb,
+      compraPorcDano,
+      compraDescuentoPrimero,
+      compraRebajaUva,
       compraFlete,
       compraAbono,
       compraAbonoTipo,
@@ -85,6 +89,10 @@ export async function POST(request, req) {
         compraTotalSacos: compraTotalSacos ? parseFloat(compraTotalSacos) : 0,
         compraRetencio: compraRetencio ? parseFloat(compraRetencio) : 0,
         compraFlete: flete,
+        compraPesoBrutoLb: Number(compraPesoBrutoLb) > 0 ? Number(compraPesoBrutoLb) : null,
+        compraPorcDano: Number(compraPorcDano) || 0,
+        compraDescuentoPrimero: compraDescuentoPrimero === true,
+        compraRebajaUva: Number(compraRebajaUva) || 0,
         compraEn,
         compraDescripcion: compraDescripcion || "",
       },
@@ -95,18 +103,19 @@ export async function POST(request, req) {
     const cantidadQQ = parseFloat(compraCantidadQQ);
     const cantidadSacos = compraTotalSacos ? parseFloat(compraTotalSacos) : 0;
 
+    const peso = await pesoMov(tx, productoID, cantidadQQ, cantidadSacos, nuevaCompra.compraPesoBrutoLb);
     const inventarioGlobal = await tx.inventariocliente.upsert({
       where: {
         productoID,
       },
       update: {
         cantidadQQ: { increment: cantidadQQ },
-        cantidadSacos: { increment: cantidadSacos },
+        pesoBrutoLb: { increment: peso.pesoBrutoLb },
       },
       create: {
         productoID,
         cantidadQQ,
-        cantidadSacos,
+        pesoBrutoLb: peso.pesoBrutoLb,
       },
     });
 
@@ -119,6 +128,7 @@ export async function POST(request, req) {
         referenciaID: nuevaCompra.compraId,
         cantidadQQ,
         cantidadSacos,
+        ...peso,
         nota: "Entrada de café por compra directa",
       },
     });

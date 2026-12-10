@@ -76,6 +76,7 @@ export default function ReporteLiquidacionDeposito() {
                     cantidadLiquidar: parseFloat(item.liqCatidadQQ || 0),
                     precio: parseFloat(item.liqPrecio || 0),
                     totalPagar: parseFloat(item.liqTotalLps || 0),
+                    rebaja: parseFloat(item.liqRebajaUva || 0),
                     descripcion: item.liqDescripcion || "",
                     comprobanteID: item.liqID,
                     formaPago: item.liqEn || "",
@@ -176,7 +177,7 @@ export default function ReporteLiquidacionDeposito() {
       title: "Cantidad QQ",
       dataIndex: "liqCatidadQQ",
       align: "right",
-      render: (val) => formatNumber(val),
+      render: (val) => formatNumber(val, undefined, true),
       width: 120,
     },
     {
@@ -236,6 +237,7 @@ export default function ReporteLiquidacionDeposito() {
                   cantidadLiquidar: parseFloat(record.liqCatidadQQ || 0),
                   precio: parseFloat(record.liqPrecio || 0),
                   totalPagar: parseFloat(record.liqTotalLps || 0),
+                  rebaja: parseFloat(record.liqRebajaUva || 0),
                   descripcion: record.liqDescripcion || "",
                   comprobanteID: record.liqID,
                   formaPago: record.liqEn || "",
@@ -382,7 +384,7 @@ export default function ReporteLiquidacionDeposito() {
                   },
                   {
                     titulo: "Total QQ",
-                    valor: estadisticas.totalQQ.toFixed(2),
+                    valor: formatNumber(estadisticas.totalQQ, undefined, true),
                     color: "#B54708",
                   },
                   {

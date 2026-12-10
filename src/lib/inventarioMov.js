@@ -10,7 +10,8 @@ export class ErrorNegocio extends Error {
 // Transacciones que bloquean una fila (contrato, secadora) pueden esperar a otra: más margen que los 5 s de Prisma.
 export const TX_ESPERA = { maxWait: 10_000, timeout: 20_000 };
 
-export const redondear = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+// Trunca a 2 decimales (sin redondear): es lo único que se manda a la base.
+export const redondear = (n) => { const x = Number(n); return Math.trunc((x + Math.sign(x) * 1e-9) * 100) / 100; };
 
 export const esAnulado = (v) => String(v ?? "").toUpperCase() === "ANULADO";
 
@@ -20,34 +21,63 @@ export const noAnulado = (campo) => ({
 });
 
 /**
- * Suma o resta (cantidad con signo) al saldo del producto. Si resta, exige que quede saldo
- * suficiente; así una anulación o edición no deja el inventario en negativo.
- * Devuelve la fila de inventariocliente.
+ * Suma o resta (cantidad con signo) al saldo del producto. Si resta QQ o libras, exige que quede saldo
+ * suficiente en ambos; así una anulación o edición no deja el inventario en negativo.
+ * Devuelve la fila de inventariocliente y `pesoMovido`: las libras (positivas) que movió, para guardarlas en el movimiento.
  */
-export async function moverInventario(tx, productoID, dQQ, dSacos = 0) {
+// dSacos solo sirve para estimar las libras: el inventario no lleva saldo de sacos
+export async function moverInventario(tx, productoID, dQQ, dSacos = 0, dLb) {
   const qq = redondear(dQQ);
   const sacos = Number(dSacos) || 0;
   const id = Number(productoID);
+  // libras con signo; si no vienen, se estiman desde el oro
+  const lb = dLb === undefined ? Math.sign(qq) * (await estimarLibras(tx, id, Math.abs(qq), Math.abs(sacos))) : redondear(dLb);
 
-  if (qq < 0) {
+  if (qq < 0 || lb < 0) {
     const r = await tx.inventariocliente.updateMany({
-      where: { productoID: id, cantidadQQ: { gte: -qq } },
-      data: { cantidadQQ: { increment: qq }, cantidadSacos: { increment: sacos } },
+      where: {
+        productoID: id,
+        ...(qq < 0 && { cantidadQQ: { gte: -qq } }),
+        ...(lb < 0 && { pesoBrutoLb: { gte: -lb } }),
+      },
+      data: { cantidadQQ: { increment: qq }, pesoBrutoLb: { increment: lb } },
     });
     if (r.count === 0) {
       const actual = await tx.inventariocliente.findUnique({ where: { productoID: id } });
+      if (qq < 0 && Number(actual?.cantidadQQ ?? 0) < -qq) {
+        throw new ErrorNegocio(
+          `Inventario insuficiente para el producto #${id}. Disponible: ${Number(actual?.cantidadQQ ?? 0).toFixed(2)} QQ, Necesario: ${(-qq).toFixed(2)} QQ`,
+        );
+      }
       throw new ErrorNegocio(
-        `Inventario insuficiente para el producto #${id}. Disponible: ${Number(actual?.cantidadQQ ?? 0).toFixed(2)} QQ, Necesario: ${(-qq).toFixed(2)} QQ`,
+        `Peso bruto insuficiente para el producto #${id}. Disponible: ${Number(actual?.pesoBrutoLb ?? 0).toFixed(2)} lb, Necesario: ${(-lb).toFixed(2)} lb`,
       );
     }
-    return tx.inventariocliente.findUnique({ where: { productoID: id } });
+    return { ...(await tx.inventariocliente.findUnique({ where: { productoID: id } })), pesoMovido: Math.abs(lb) };
   }
 
-  return tx.inventariocliente.upsert({
+  const fila = await tx.inventariocliente.upsert({
     where: { productoID: id },
-    update: { cantidadQQ: { increment: qq }, cantidadSacos: { increment: sacos } },
-    create: { productoID: id, cantidadQQ: qq, cantidadSacos: sacos },
+    update: { cantidadQQ: { increment: qq }, pesoBrutoLb: { increment: lb } },
+    create: { productoID: id, cantidadQQ: qq, pesoBrutoLb: lb },
   });
+  return { ...fila, pesoMovido: Math.abs(lb) };
+}
+
+/** Libras brutas estimadas desde el oro (conversión inversa con tara, descuento y factor del producto). */
+export async function estimarLibras(tx, productoID, qq, sacos = 0) {
+  const p = await tx.producto.findUnique({ where: { productID: Number(productoID) } });
+  if (!p || Number(p.descuento) >= 1) return 0;
+  return redondear(Number(qq) * Number(p.factorOro) / (1 - Number(p.descuento)) + (Number(sacos) || 0) * Number(p.tara));
+}
+
+/** Libras de un movimiento: las reales si vienen; si no, estimadas. Para guardar en movimientoinventario junto a cantidadQQ. */
+export async function pesoMov(tx, productoID, qq, sacos, lbReal) {
+  const real = Number(lbReal) > 0;
+  return {
+    pesoBrutoLb: real ? redondear(lbReal) : await estimarLibras(tx, productoID, qq, sacos),
+    pesoEstimado: !real,
+  };
 }
 
 /**

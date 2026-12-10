@@ -96,7 +96,7 @@ model cierrecontrato {
   cierreID         Int       @id @default(autoincrement())
   contratoID       Int
   fechaCierre      DateTime? @default(now()) @db.DateTime(0)
-  totalEntregadoQQ Decimal   @db.Decimal(15, 2)
+  totalEntregadoQQ Decimal   @db.Decimal(15, 6)
   totalLps         Decimal   @db.Decimal(15, 2)
   tipoMovimiento   String    @default("Entrada") @db.VarChar(50)
   observaciones    String?   @db.VarChar(200)
@@ -133,11 +133,16 @@ model compra {
   compraMovimiento    String?      @db.VarChar(20)
   compraTipoCafe      Int?
   compraPrecioQQ      Decimal?     @db.Decimal(15, 2)
-  compraCantidadQQ    Decimal?     @db.Decimal(15, 2)
+  compraCantidadQQ    Decimal?     @db.Decimal(15, 6)
   compraTotal         Decimal?     @db.Decimal(15, 2)
   compraTotalSacos    Decimal?     @db.Decimal(15, 2)
-  compraRetencio      Decimal?     @db.Decimal(15, 2)
+  compraRetencio      Decimal?     @db.Decimal(15, 6)
   compraFlete         Decimal      @default(0.00) @db.Decimal(15, 2) // cobro por flete: ya está descontado de compraTotal
+  compraPesoBrutoLb   Decimal?     @db.Decimal(15, 2) // peso real recibido en libras (con sacos); null en ventas
+  compraPesoEstimado  Boolean      @default(false) // true: las libras se reconstruyeron desde el oro, no se pesaron
+  compraPorcDano         Decimal   @default(0.00) @db.Decimal(5, 2) // % de daño que se descontó del oro
+  compraDescuentoPrimero Boolean   @default(false) // el descuento se aplicó a todo el peso antes de restar los sacos
+  compraRebajaUva        Decimal   @default(0.00) @db.Decimal(15, 2) // rebaja en Lps del Café Uva, ya descontada de compraTotal
   compraEn            String?      @db.VarChar(20)
   compraDescripcion   String?      @db.VarChar(200)
   cliente             cliente?     @relation(fields: [clienteID], references: [clienteID], onDelete: NoAction, onUpdate: NoAction, map: "compra_ibfk_1")
@@ -160,8 +165,8 @@ model contrato {
   contratoMovimiento  String?           @db.VarChar(20)
   contratoTipoCafe    Int?
   contratoPrecio      Decimal?          @db.Decimal(15, 2)
-  contratoCantidadQQ  Decimal?          @db.Decimal(15, 2)
-  contratoRetencionQQ Decimal?          @db.Decimal(15, 2)
+  contratoCantidadQQ  Decimal?          @db.Decimal(15, 6)
+  contratoRetencionQQ Decimal?          @db.Decimal(15, 6)
   contratoTotalLps    Decimal?          @db.Decimal(15, 2)
   contratoEn          String?           @db.VarChar(20)
   contratoDescripcion String?           @db.VarChar(200)
@@ -184,9 +189,12 @@ model deposito {
   depositoTipoCafe    Int
   contratoID          Int?
   depositoMovimiento  String?              @db.VarChar(20)
-  depositoCantidadQQ  Decimal?             @db.Decimal(15, 2)
+  depositoCantidadQQ  Decimal?             @db.Decimal(15, 6)
   depositoTotalSacos  Decimal?             @db.Decimal(15, 2)
-  depositoRetencionQQ Decimal?             @db.Decimal(15, 2)
+  depositoRetencionQQ Decimal?             @db.Decimal(15, 6)
+  depositoPesoBrutoLb Decimal?             @db.Decimal(15, 2) // peso real recibido en libras (con sacos)
+  depositoPesoEstimado Boolean             @default(false) // true: las libras se reconstruyeron desde el oro, no se pesaron
+  depositoDescuentoPrimero Boolean         @default(false) // el descuento se aplicó a todo el peso antes de restar los sacos
   depositoEn          String?              @db.VarChar(20)
   depositoDescripcion String?              @db.VarChar(200)
   estado              String?              @default("Pendiente") @db.VarChar(20)
@@ -205,11 +213,14 @@ model deposito {
 model detallecontrato {
   detalleID      Int       @id @default(autoincrement())
   contratoID     Int
-  cantidadQQ     Decimal   @db.Decimal(15, 2)
+  cantidadQQ     Decimal   @db.Decimal(15, 6)
   precioQQ       Decimal   @db.Decimal(15, 2)
   tipoMovimiento String    @default("Entrada") @db.VarChar(50)
   fecha          DateTime? @default(now()) @db.DateTime(0)
   observaciones  String?   @db.VarChar(200)
+  pesoBrutoLb    Decimal?  @db.Decimal(15, 2) // peso real recibido en libras (con sacos)
+  pesoEstimado   Boolean   @default(false) // true: las libras se reconstruyeron desde el oro, no se pesaron
+  totalSacos     Decimal?  @db.Decimal(15, 2) // sacos de la entrega; null en entregas anteriores sin dato
   contrato       contrato  @relation(fields: [contratoID], references: [contratoID], onDelete: NoAction, onUpdate: NoAction, map: "detallecontrato_ibfk_1")
 
   @@index([contratoID], map: "contratoID")
@@ -219,7 +230,7 @@ model detalleliqdeposito {
   id          Int          @id @default(autoincrement())
   liqID       Int?
   depositoID  Int?
-  cantidadQQ  Decimal?     @db.Decimal(15, 2)
+  cantidadQQ  Decimal?     @db.Decimal(15, 6)
   precio      Decimal?     @db.Decimal(15, 2)
   totalLps    Decimal?     @db.Decimal(15, 2)
   movimiento  String?      @db.VarChar(20)
@@ -233,8 +244,9 @@ model detalleliqdeposito {
 model inventariocliente {
   inventarioClienteID  Int                    @id @default(autoincrement())
   productoID           Int                    @unique(map: "uq_producto")
-  cantidadQQ           Decimal                @default(0.00) @db.Decimal(15, 2)
+  cantidadQQ           Decimal                @default(0.00) @db.Decimal(15, 6)
   cantidadSacos        Decimal                @default(0.00) @db.Decimal(15, 2)
+  pesoBrutoLb          Decimal                @default(0.00) @db.Decimal(15, 2)
   producto             producto               @relation(fields: [productoID], references: [productID], onDelete: NoAction, onUpdate: NoAction, map: "inventariocliente_ibfk_2")
   movimientoinventario movimientoinventario[]
 
@@ -249,8 +261,9 @@ model liqdeposito {
   liqMovimiento      String?              @db.VarChar(20)
   liqTipoCafe        Int?
   liqPrecio          Decimal?             @db.Decimal(15, 2)
-  liqCatidadQQ       Decimal?             @db.Decimal(15, 2)
+  liqCatidadQQ       Decimal?             @db.Decimal(15, 6)
   liqTotalLps        Decimal?             @db.Decimal(15, 2)
+  liqRebajaUva       Decimal              @default(0) @db.Decimal(15, 2)
   liqEn              String?              @db.VarChar(20)
   liqDescripcion     String?              @db.VarChar(200)
   detalleliqdeposito detalleliqdeposito[]
@@ -270,8 +283,10 @@ model movimientoinventario {
   tipoMovimiento      String            @db.VarChar(50)
   referenciaTipo      String?           @db.VarChar(50)
   referenciaID        Int?
-  cantidadQQ          Decimal           @db.Decimal(15, 2)
+  cantidadQQ          Decimal           @db.Decimal(15, 6)
   cantidadSacos       Decimal           @default(0.00) @db.Decimal(15, 2)
+  pesoBrutoLb         Decimal?          @db.Decimal(15, 2)
+  pesoEstimado        Boolean           @default(false)
   nota                String?           @db.VarChar(200)
   inventariocliente   inventariocliente @relation(fields: [inventarioClienteID], references: [inventarioClienteID], onDelete: NoAction, onUpdate: NoAction, map: "movimientoinventario_ibfk_1")
 
@@ -372,7 +387,7 @@ model detalleliqsalida {
   id          Int        @id @default(autoincrement())
   liqSalidaID Int?
   salidaID    Int?
-  cantidadQQ  Decimal?   @db.Decimal(15, 2)
+  cantidadQQ  Decimal?   @db.Decimal(15, 6)
   movimiento  String?    @db.VarChar(20)
   liqsalida   liqsalida? @relation(fields: [liqSalidaID], references: [liqSalidaID], onDelete: NoAction, onUpdate: NoAction, map: "detalleliqsalida_ibfk_1")
   salida      salida?    @relation(fields: [salidaID], references: [salidaID], onDelete: NoAction, onUpdate: NoAction, map: "detalleliqsalida_ibfk_2")
@@ -386,9 +401,12 @@ model liqsalida {
   liqFecha         DateTime?          @db.DateTime(0)
   compradorID      Int?
   liqMovimiento    String?            @db.VarChar(20)
-  liqCantidadQQ    Decimal?           @db.Decimal(15, 2)
+  liqCantidadQQ    Decimal?           @db.Decimal(15, 6)
   liqDescripcion   String?            @db.VarChar(200)
   productoID       Int?
+  pesoBrutoLb      Decimal?           @db.Decimal(15, 2) // peso real despachado en libras (con sacos); null en liquidaciones anteriores
+  totalSacos       Decimal?           @db.Decimal(15, 2) // sacos de la liquidación; solo para el cálculo
+  pesoEstimado     Boolean            @default(false) // true: las libras se estimaron desde el oro, no se pesaron
   detalleliqsalida detalleliqsalida[]
   compradores      compradores?       @relation(fields: [compradorID], references: [compradorId], onDelete: NoAction, onUpdate: NoAction, map: "liqsalida_ibfk_1")
   producto         producto?          @relation(fields: [productoID], references: [productID], onDelete: NoAction, onUpdate: NoAction, map: "liqsalida_ibfk_2")
@@ -403,7 +421,7 @@ model salida {
   salidaFecha       DateTime?          @db.DateTime(0)
   compradorID       Int
   salidaMovimiento  String?            @db.VarChar(20)
-  salidaCantidadQQ  Decimal?           @db.Decimal(15, 2)
+  salidaCantidadQQ  Decimal?           @db.Decimal(15, 6)
   salidaPrecio      Decimal?           @db.Decimal(15, 2)
   salidaDescripcion String?            @db.VarChar(200)
   productoID        Int
@@ -437,8 +455,8 @@ model contratoSalida {
   contratoMovimiento    String?                 @db.VarChar(20)
   contratoTipoCafe      Int?
   contratoPrecio        Decimal?                @db.Decimal(15, 2)
-  contratoCantidadQQ    Decimal?                @db.Decimal(15, 2)
-  contratoRetencionQQ   Decimal?                @db.Decimal(15, 2)
+  contratoCantidadQQ    Decimal?                @db.Decimal(15, 6)
+  contratoRetencionQQ   Decimal?                @db.Decimal(15, 6)
   contratoTotalLps      Decimal?                @db.Decimal(15, 2)
   contratoEn            String?                 @db.VarChar(20)
   contratoDescripcion   String?                 @db.VarChar(200)
@@ -454,11 +472,13 @@ model contratoSalida {
 model detalleContratoSalida {
   detalleID      Int            @id @default(autoincrement())
   contratoID     Int
-  cantidadQQ     Decimal        @db.Decimal(15, 2)
+  cantidadQQ     Decimal        @db.Decimal(15, 6)
   precioQQ       Decimal        @db.Decimal(15, 2)
   tipoMovimiento String?        @default("Salida") @db.VarChar(50)
   fecha          DateTime?      @default(now()) @db.DateTime(0)
   observaciones  String?        @db.VarChar(200)
+  pesoBrutoLb    Decimal?       @db.Decimal(15, 2) // peso real despachado en libras (con sacos); null en entregas anteriores
+  totalSacos     Decimal?       @db.Decimal(15, 2) // sacos de la entrega; null en entregas anteriores (no se guardaban)
   contratoSalida contratoSalida @relation(fields: [contratoID], references: [contratoID], onDelete: NoAction, onUpdate: NoAction, map: "detalleContratoSalida_ibfk_1")
 
   @@index([contratoID], map: "detalleContratoSalidaContratoID")
@@ -512,12 +532,12 @@ model secado {
   secadoId          Int       @id @default(autoincrement())
   secadoraId        Int
   productoId        Int
-  cantidadEntradaQQ Decimal   @db.Decimal(15, 2)
+  cantidadEntradaQQ Decimal   @db.Decimal(15, 6)
   humedadInicial    Decimal?  @db.Decimal(5, 2)
   fechaInicio       DateTime  @default(now()) @db.DateTime(0)
   fechaFin          DateTime? @db.DateTime(0)
   humedadFinal      Decimal?  @db.Decimal(5, 2)
-  cantidadSalidaQQ  Decimal?  @db.Decimal(15, 2)
+  cantidadSalidaQQ  Decimal?  @db.Decimal(15, 6)
   estado            String    @default("En Proceso") @db.VarChar(20)
   observaciones     String?   @db.Text
   createdAt         DateTime  @default(now()) @db.DateTime(0)
@@ -599,7 +619,7 @@ model cosecha_inventario {
   id            Int     @id @default(autoincrement())
   cosechaID     Int
   productoID    Int
-  cantidadQQ    Decimal @db.Decimal(15, 2)
+  cantidadQQ    Decimal @db.Decimal(15, 6)
   cantidadSacos Decimal @db.Decimal(15, 2)
   cosecha       cosecha @relation(fields: [cosechaID], references: [cosechaID], onDelete: Cascade, map: "cosecha_inventario_fk")
 
@@ -636,7 +656,7 @@ model servicio_secado {
   pesoBrutoEntrada  Decimal   @db.Decimal(15, 2)
   sacosEntrada      Decimal   @default(0.00) @db.Decimal(15, 2)
   humedadInicial    Decimal?  @db.Decimal(5, 2)
-  oroEntrada        Decimal   @db.Decimal(15, 2)
+  oroEntrada        Decimal   @db.Decimal(15, 6)
   tarifaQQ          Decimal   @db.Decimal(10, 2)
   cobro             Decimal   @db.Decimal(15, 2)
   secadoraId        Int?
@@ -645,7 +665,7 @@ model servicio_secado {
   pesoBrutoSalida   Decimal?  @db.Decimal(15, 2)
   sacosSalida       Decimal?  @db.Decimal(15, 2)
   humedadFinal      Decimal?  @db.Decimal(5, 2)
-  oroSalida         Decimal?  @db.Decimal(15, 2)
+  oroSalida         Decimal?  @db.Decimal(15, 6)
   fechaFin          DateTime? @db.DateTime(0)
   estado            String    @default("Recibido") @db.VarChar(20)
   formaPago         String?   @db.VarChar(20)
@@ -654,7 +674,7 @@ model servicio_secado {
   pagoCheque        Decimal   @default(0.00) @db.Decimal(15, 2)
   cajaChicaId       Int?
   compraId          Int?
-  qqVendidos        Decimal?  @db.Decimal(15, 2)
+  qqVendidos        Decimal?  @db.Decimal(15, 6)
   observaciones     String?   @db.VarChar(255)
   usuarioId         Int?
 

@@ -171,13 +171,13 @@ export default function TablaSaldoDepositos() {
             title: "Total (QQ)",
             dataIndex: "cantidadTotal",
             key: "cantidadTotal",
-            render: formatNumber,
+            render: (v) => formatNumber(v, undefined, true),
           },
           {
             title: "Saldo (QQ)",
             dataIndex: "saldoPendienteQQ",
             key: "saldoPendienteQQ",
-            render: formatNumber,
+            render: (v) => formatNumber(v, undefined, true),
           },
         ]
       : [
@@ -185,7 +185,7 @@ export default function TablaSaldoDepositos() {
             title: "Liquidado (QQ)",
             dataIndex: "cantidadLiquidada",
             key: "cantidadLiquidada",
-            render: formatNumber,
+            render: (v) => formatNumber(v, undefined, true),
           },
 
           {
@@ -212,7 +212,7 @@ export default function TablaSaldoDepositos() {
             title: "Total (QQ)",
             dataIndex: "cantidadTotal",
             key: "cantidadTotal",
-            render: formatNumber,
+            render: (v) => formatNumber(v, undefined, true),
           },
           {
             title: "Saldo (QQ)",
@@ -220,7 +220,7 @@ export default function TablaSaldoDepositos() {
             key: "saldoPendienteQQ",
             render: (v) => (
               <span style={{ color: v > 0 ? "red" : "green" }}>
-                {formatNumber(v)}
+                {formatNumber(v, undefined, true)}
               </span>
             ),
           },
@@ -230,7 +230,7 @@ export default function TablaSaldoDepositos() {
             title: "Liquidado (QQ)",
             dataIndex: "cantidadLiquidada",
             key: "cantidadLiquidada",
-            render: formatNumber,
+            render: (v) => formatNumber(v, undefined, true),
           },
           {
             title: "Precio (Lps/QQ)",
@@ -259,14 +259,14 @@ export default function TablaSaldoDepositos() {
             {
               title:
                 estadoFiltro === "Pendiente" ? "Total (QQ)" : "Liquidado (QQ)",
-              value: formatNumber(totalQQ),
+              value: formatNumber(totalQQ, undefined, true),
             },
             {
               title:
                 estadoFiltro === "Pendiente"
                   ? "Saldo Pendiente (QQ)"
                   : "Total (Lps)",
-              value: formatNumber(totalSaldo),
+              value: formatNumber(totalSaldo, undefined, true),
             },
           ]}
         />
@@ -320,20 +320,20 @@ export default function TablaSaldoDepositos() {
               {
                 label: "Total (QQ)",
                 key: "cantidadTotal",
-                render: formatNumber,
+                render: (v) => formatNumber(v, undefined, true),
                 visible: estadoFiltro === "Pendiente",
               },
               {
                 label: "Saldo Pendiente (QQ)",
                 key: "saldoPendienteQQ",
-                render: formatNumber,
+                render: (v) => formatNumber(v, undefined, true),
                 visible: estadoFiltro === "Pendiente",
                 color: (v) => (v > 0 ? "red" : "green"),
               },
               {
                 label: "Liquidado (QQ)",
                 key: "cantidadLiquidada",
-                render: formatNumber,
+                render: (v) => formatNumber(v, undefined, true),
                 visible: estadoFiltro !== "Pendiente",
               },
               {
@@ -361,19 +361,19 @@ export default function TablaSaldoDepositos() {
               {
                 label: "Total (QQ)",
                 key: "cantidadTotal",
-                render: formatNumber,
+                render: (v) => formatNumber(v, undefined, true),
                 visible: estadoFiltro === "Pendiente",
               },
               {
                 label: "Saldo (QQ)",
                 key: "saldoPendienteQQ",
-                render: formatNumber,
+                render: (v) => formatNumber(v, undefined, true),
                 visible: estadoFiltro === "Pendiente",
               },
               {
                 label: "Liquidado (QQ)",
                 key: "cantidadLiquidada",
-                render: formatNumber,
+                render: (v) => formatNumber(v, undefined, true),
                 visible: estadoFiltro !== "Pendiente",
               },
               {

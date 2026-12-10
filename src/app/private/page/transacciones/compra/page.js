@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { message, Spin, Drawer, List, Button, Badge, Tooltip, Checkbox } from "antd";
 import useEmpresa from "@/components/useEmpresa";
-import { OPCION_DESCUENTO_PRIMERO } from "@/lib/empresa-cliente";
+import { OPCION_DESCUENTO_PRIMERO, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
 import { obtenerClientesSelect, obtenerProductosSelect } from "@/lib/consultas";
@@ -33,10 +33,9 @@ import {
   validarFloatPositivo,
 } from "@/config/validacionesForm";
 
-// Rebaja fija por quintal oro para Café Uva y sus variaciones
-const REBAJA_UVA_POR_QQ = 100;
+import { REBAJA_UVA_POR_QQ, esNombreUva } from "@/lib/rebajaUva";
 const formatoLps = (n) => Number(n).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const esCafeUva = (producto) => /uva/i.test(producto?.data?.productName || "");
+const esCafeUva = (producto) => esNombreUva(producto?.data?.productName);
 
 export default function CompraForm({ compraId }) {
   const [clientes, setClientes] = useState([]);
@@ -83,6 +82,7 @@ export default function CompraForm({ compraId }) {
   const tipoAbono = abonoTipo?.value; // nunca preseleccionado: abonar es opcional
   const abonoNum = parseFloat(compraAbono) || 0;
   const { tieneOpcion } = useEmpresa();
+  const usaRebajaUva = tieneOpcion(OPCION_REBAJA_UVA); // la rebaja del Café Uva solo corre si la empresa la activó
   const [descuentoPrimero, setDescuentoPrimero] = useState(false); // solo se ofrece si la empresa activó la opción
   const usaDescuentoPrimero = tieneOpcion(OPCION_DESCUENTO_PRIMERO) && descuentoPrimero;
 
@@ -169,14 +169,12 @@ export default function CompraForm({ compraId }) {
     // ⬅️ 1. Calcular
     let oroConDano = resultado.oro * (1 - porc / 100);
 
-    // ⬅️ 2. Redondear a 2 decimales
-
-    oroConDano = Number(oroConDano.toFixed(2));
+    // ⬅️ 2. Sin redondear: el oro sale con todos los decimales
 
     const retencion = oroConDano * 0.96;
 
     // ⬅️ 3. Rebaja de L. 100 por quintal oro (solo Café Uva)
-    const rebajaUva = esCafeUva(producto)
+    const rebajaUva = usaRebajaUva && esCafeUva(producto)
       ? Number((oroConDano * REBAJA_UVA_POR_QQ).toFixed(2))
       : 0;
 
@@ -193,6 +191,7 @@ export default function CompraForm({ compraId }) {
     compraPorcDano,
     compraFlete,
     usaDescuentoPrimero,
+    usaRebajaUva,
   ]);
 
   // Validación
@@ -243,6 +242,10 @@ export default function CompraForm({ compraId }) {
       compraRetencio: parseFloat(compraRetencio),
       compraTotal: parseFloat(compraTotal),
       compraFlete: parseFloat(compraFlete) || 0,
+      compraPesoBrutoLb: parseFloat(compraCantidadQQ) || null, // libras digitadas (en café en lata, las latas: el producto define la unidad)
+      compraPorcDano: parseFloat(compraPorcDano) || 0,
+      compraDescuentoPrimero: usaDescuentoPrimero,
+      compraRebajaUva,
       // al editar, con los campos de abono visibles se manda siempre (0 = quitar el abono); sin ellos, el abono no se toca
       ...(opcionesDeuda.length > 0 && (compraId || abonoNum > 0) && { compraAbono: abonoNum, compraAbonoTipo: abonoNum > 0 ? tipoAbono : null }),
       compraEn: compraEn || "Compra Directa",
@@ -479,6 +482,7 @@ export default function CompraForm({ compraId }) {
       label: "Quintales Oro",
       value: compraOro,
       setter: setCompraOro,
+      sinRedondeo: true,
       type: "Float",
       required: true,
       readOnly: true,
@@ -489,6 +493,7 @@ export default function CompraForm({ compraId }) {
       label: "Retencion",
       value: compraRetencio,
       setter: setCompraRetencio,
+      sinRedondeo: true,
       type: "Float",
       required: true,
       readOnly: true,
@@ -569,6 +574,8 @@ export default function CompraForm({ compraId }) {
         setCompraPrecioQQ(data.compraPrecioQQ);
 
         setCompraTotalSacos(data.compraTotalSacos);
+        setCompraPorcDano(Number(data.compraPorcDano) || 0);
+        setDescuentoPrimero(data.compraDescuentoPrimero === true);
         setCompraDescripcion(data.compraDescripcion);
         setCompraFlete(Number(data.compraFlete) > 0 ? data.compraFlete : "");
         setCompraTotal(data.compraTotal);
@@ -580,9 +587,10 @@ export default function CompraForm({ compraId }) {
           data.compraCantidadQQ,
           data.compraTotalSacos,
           productoMatch || { data: {} },
-          usaDescuentoPrimero,
+          data.compraDescuentoPrimero === true,
         );
-        setCompraCantidadQQ(pesoBruto.pesoBruto);
+        // si la compra guardó sus libras reales se usan; si no, queda la reconstrucción desde el oro
+        setCompraCantidadQQ(data.compraPesoBrutoLb != null ? Number(data.compraPesoBrutoLb) : pesoBruto.pesoBruto);
       } catch (err) {
         console.error(err);
         messageApi.error("Error cargando la compra para edición");
@@ -685,6 +693,7 @@ export default function CompraForm({ compraId }) {
               confirmLoading={submitting}
               fields={fields.filter((f) => !f.soloResumen).map((f) => ({
                 label: f.label,
+                sinRedondeo: f.sinRedondeo,
                 value:
                   f.label === "Total Sacos" && producto?.data?.productName === "Cafe Lata"
                     ? 0

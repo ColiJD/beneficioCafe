@@ -79,6 +79,8 @@ export async function PUT(req, { params }) {
             referenciaTipo: `Finalización de Secado #${id}`,
             referenciaID: Number(id),
             cantidadQQ: Number(cantidadSalidaQQ),
+            pesoBrutoLb: inventario.pesoMovido,
+            pesoEstimado: true,
             nota: "Entrada por finalización de secado",
           }
         });
@@ -107,6 +109,8 @@ export async function PUT(req, { params }) {
             referenciaTipo: `Cancelación de Secado #${id}`,
             referenciaID: Number(id),
             cantidadQQ: Number(secado.cantidadEntradaQQ),
+            pesoBrutoLb: inventario.pesoMovido,
+            pesoEstimado: true,
             nota: "Devolución por cancelación de secado",
           }
         });
@@ -159,6 +163,8 @@ export async function DELETE(req, { params }) {
             referenciaTipo: `Anulación de Secado #${id}`,
             referenciaID: Number(id),
             cantidadQQ: Number(secado.cantidadSalidaQQ),
+            pesoBrutoLb: invSalida.pesoMovido,
+            pesoEstimado: true,
             nota: "Reversión de salida por anulación",
           }
         });
@@ -177,6 +183,8 @@ export async function DELETE(req, { params }) {
           referenciaTipo: `Anulación de Secado #${id}`,
           referenciaID: Number(id),
           cantidadQQ: Number(secado.cantidadEntradaQQ),
+          pesoBrutoLb: invEntrada.pesoMovido,
+          pesoEstimado: true,
           nota: "Reversión de entrada por anulación",
         }
       });

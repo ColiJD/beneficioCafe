@@ -19,7 +19,7 @@ test("moverInventario suma y resta en la base, sin dejar rastro (rollback)", asy
     const b = await moverInventario(tx, inv.productoID, -2.5);
     return [Number(a.cantidadQQ), Number(b.cantidadQQ)];
   });
-  assert.deepEqual(dentro, [antes + 1.25, Number((antes - 1.25).toFixed(2))]);
+  assert.deepEqual(dentro, [antes + 1.25, Number((antes - 1.25).toFixed(6))]); // el inventario ya guarda 6 decimales
   const despues = await prisma.inventariocliente.findUnique({ where: { productoID: inv.productoID } });
   assert.equal(Number(despues.cantidadQQ), antes, "el rollback dejó el saldo igual");
 });

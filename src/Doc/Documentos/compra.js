@@ -11,6 +11,7 @@ import {
   getLogoScaled,
   matricial,
   MATRICIAL,
+  bajarMatricial,
   logoBlancoNegro,
 } from "@/Doc/Documentos/funcionesdeDocumentos";
 
@@ -154,7 +155,7 @@ export const exportCompraDirecta = async (formState) => {
     //Tabla de productos
     const bodyProductos = productos.map((p) => [
       { content: cleanText(p.nombre), styles: { textColor: rojo } },
-      { content: p.cantidad === "" ? "" : formatNumber(p.cantidad), styles: { textColor: rojo } },
+      { content: p.cantidad === "" ? "" : formatNumber(p.cantidad, undefined, true), styles: { textColor: rojo } },
       {
         content: p.precio === "" ? "" : `L. ${formatNumber(p.precio)}`,
         styles: { textColor: rojo },
@@ -241,7 +242,8 @@ export const exportCompraDirecta = async (formState) => {
 
     // Firmas y lugar/fecha
     const firmaWidth = 150;
-    const firmaY = startY;
+    // En la matricial las firmas van al pie de la hoja (arriba del pie de página); si el contenido es largo, quedan debajo de él.
+    const firmaY = mat ? Math.max(startY, pageHeight - 44) : startY;
 
     // Línea de firma (izquierda)
     doc.line(leftMargin, firmaY, leftMargin + firmaWidth, firmaY);
@@ -269,7 +271,7 @@ export const exportCompraDirecta = async (formState) => {
   };
 
   // === GENERACIÓN DE DOCUMENTO ===
-  drawComprobante(0);
+  drawComprobante(mat ? bajarMatricial() : 0);
   if (!mat) {
     drawComprobante(pageHeight / 2);
     doc.setLineDash([5, 3]);

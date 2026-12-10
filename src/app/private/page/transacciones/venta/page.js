@@ -132,6 +132,7 @@ export default function VentaForm({ compraId }) {
       label: "Quintales Oro",
       value: ventaOro,
       setter: setVentaOro,
+      sinRedondeo: true,
       type: "Float",
       required: true,
       readOnly: true,
@@ -254,6 +255,7 @@ export default function VentaForm({ compraId }) {
         parseFloat(producto?.data?.tara || "0") === 0
           ? 0
           : Number(ventaTotalSacos) || 0,
+      compraPesoBrutoLb: parseFloat(ventaCantidadQQ) || null, // libras digitadas (en café en lata, las latas: el producto define la unidad)
       compraPrecioQQ: Number(ventaPrecioQQ) || 0,
       compraTotal: Number(ventaTotal) || 0,
       compraDescripcion: ventaDescripcion || "",
@@ -378,7 +380,8 @@ export default function VentaForm({ compraId }) {
           data.compraTotalSacos,
           productoMatch,
         );
-        setVentaCantidadQQ(pesoBruto.pesoBruto);
+        // si la venta guardó sus libras reales se usan; si no, queda la reconstrucción desde el oro
+        setVentaCantidadQQ(data.compraPesoBrutoLb != null ? Number(data.compraPesoBrutoLb) : pesoBruto.pesoBruto);
       } catch (err) {
         console.error(err);
         messageApi.error("Error cargando la venta");
@@ -467,6 +470,7 @@ export default function VentaForm({ compraId }) {
               confirmLoading={submitting}
               fields={fields.map((f) => ({
                 label: f.label,
+                sinRedondeo: f.sinRedondeo,
                 value:
                   f.label === "Total Sacos" && producto?.data?.productName === "Cafe Lata"
                     ? 0

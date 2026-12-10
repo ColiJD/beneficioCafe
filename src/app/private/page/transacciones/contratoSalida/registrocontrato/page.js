@@ -1,4 +1,5 @@
 "use client";
+import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 import { useState, useMemo, useRef } from "react";
 import {
@@ -99,7 +100,7 @@ export default function ReporteRegistroContrato() {
       title: "Cantidad QQ",
       dataIndex: "cantidadQQ",
       align: "right",
-      render: (val) => <Text>{val.toFixed(2)}</Text>,
+      render: (val) => <Text>{truncarDosDecimalesSinRedondear(Number(val)).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>,
     },
     {
       title: "Precio (Lps)",

@@ -194,7 +194,7 @@ export async function vender(id, body, usuarioId) {
       data: {
         inventarioClienteID: inv.inventarioClienteID, tipoMovimiento: "Entrada",
         referenciaTipo: `Compra directa #${compra.compraId}`, referenciaID: compra.compraId,
-        cantidadQQ: qq, cantidadSacos: sacos, nota: `Compra de café secado en servicio #${s.servicioID}`,
+        cantidadQQ: qq, cantidadSacos: sacos, pesoBrutoLb: inv.pesoMovido, pesoEstimado: true, nota: `Compra de café secado en servicio #${s.servicioID}`,
       },
     });
     const datos = { estado: "Vendido", compraId: compra.compraId, qqVendidos: qq, formaPago: pago.formaPago, pagoEfectivo: pago.efectivo, pagoTransferencia: pago.transferencia, pagoCheque: pago.cheque };
