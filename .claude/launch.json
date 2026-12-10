@@ -1,0 +1,35 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "dev-correo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "env": {
+        "NEXT_PUBLIC_URL": "http://localhost:3001"
+      },
+      "port": 3000
+    },
+    {
+      "name": "dev-byd",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=.env",
+        "C:/Users/JDCOLI~1/AppData/Local/Temp/claude/f71f04f904692d62/a5ee7112-f146-4ca6-800a-cf5813acf8be/scratchpad/dev-byd.mjs"
+      ],
+      "port": 3100
+    }
+  ]
+}
