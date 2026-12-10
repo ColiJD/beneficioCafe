@@ -5,6 +5,7 @@
 - La base `beneficioCafe` (mismo servidor y credenciales del `.env`) se usa **solo en modo consulta**.
 - Solo se permiten `SELECT`, `SHOW`, `DESCRIBE` y `EXPLAIN`.
 - Prohibido modificar o eliminar nada: nada de `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `TRUNCATE`, `CREATE`, migraciones ni `prisma db push`/`migrate`.
+- **Excepción:** si el usuario ordena de forma expresa en el chat una escritura concreta en `beneficioCafe` (por ejemplo "aplica los scripts en beneficioCafe, tienes permiso"), se puede hacer solo esa escritura. Antes: confirmar el nombre de la base, tener un respaldo del mismo día y revisar el estado actual (que no se repita un script ya aplicado). Los scripts se aplican en orden y se detiene todo al primer error. El permiso vale solo para lo pedido, no para otras escrituras.
 
 ## Base B&D (desarrollo): lectura y escritura permitidas
 

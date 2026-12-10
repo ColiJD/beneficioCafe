@@ -2,6 +2,9 @@ import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
 import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { rebajaUva } from "@/lib/rebajaUva";
+import { getEmpresa } from "@/lib/empresa";
+import { opcionActiva, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
 
 export async function POST(request) {
   const sessionOrResponse = await checkRole(request, [
@@ -68,6 +71,13 @@ export async function POST(request) {
       });
 
       const v_liqID = newLiq.liqID;
+      // Café Uva: si la empresa activó la opción, se descuenta el despulpado por cada QQ oro liquidado (el total queda ya con la rebaja)
+      const aplicaRebaja = opcionActiva((await getEmpresa()).funciones, OPCION_REBAJA_UVA);
+      const producto = await tx.producto.findUnique({ where: { productID: Number(tipoCafe) } });
+      const rebajaDe = (qq) => (aplicaRebaja ? rebajaUva(producto?.productName, qq) : 0);
+      const redondear2 = (n) => Math.round(n * 100) / 100;
+      let v_totalLps = 0;
+      let v_rebaja = 0;
 
       // b. Obtener depósitos pendientes con sus detalles para calcular disponible
       // Usamos una consulta cruda para replicar la lógica del procedimiento almacenado con precisión
@@ -107,13 +117,16 @@ export async function POST(request) {
         const v_aUsar = Math.min(v_restante, v_disponible);
 
         // Insertar detalle de liquidación
+        const v_totalDetalle = redondear2(v_aUsar * Number(precioQQ) - rebajaDe(v_aUsar));
+        v_totalLps += v_totalDetalle;
+        v_rebaja += rebajaDe(v_aUsar);
         await tx.detalleliqdeposito.create({
           data: {
             liqID: v_liqID,
             depositoID: dep.depositoID,
             cantidadQQ: v_aUsar,
             precio: Number(precioQQ),
-            totalLps: v_aUsar * Number(precioQQ),
+            totalLps: v_totalDetalle,
             movimiento: "Entrada",
           },
         });
@@ -134,12 +147,17 @@ export async function POST(request) {
         throw new Error("No se pudo liquidar: saldo insuficiente");
       }
 
+      if (v_totalLps < 0) {
+        throw new ErrorNegocio("El precio es menor que la rebaja del Café Uva: el total a pagar sería negativo");
+      }
+
       // c. Ajustar cabecera de liquidación con los totales finales
       await tx.liqdeposito.update({
         where: { liqID: v_liqID },
         data: {
           liqCatidadQQ: v_totalUsado,
-          liqTotalLps: v_totalUsado * Number(precioQQ),
+          liqTotalLps: redondear2(v_totalLps),
+          liqRebajaUva: redondear2(v_rebaja),
         },
       });
 

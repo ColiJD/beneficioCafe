@@ -6,7 +6,9 @@ export const funcionHabilitada = (funciones, nombre) => !Array.isArray(funciones
 // Opciones que el cliente enciende a propósito (apagadas por defecto, aun con "todas las funciones"). Se guardan en el mismo arreglo de funciones.
 export const OPCION_DESCUENTO_PRIMERO = "opt:descuento-primero";
 export const OPCION_IMPRESORA_MATRICIAL = "opt:impresora-matricial";
+export const OPCION_REBAJA_UVA = "opt:rebaja-uva";
 export const OPCIONES = [
+  [OPCION_REBAJA_UVA, "Café Uva: descontar la rebaja del despulpado (L. 100 por QQ oro) en la compra directa y en la liquidación de depósito"],
   [OPCION_DESCUENTO_PRIMERO, "Compra directa: permitir aplicar el descuento antes de restar los sacos"],
   [OPCION_IMPRESORA_MATRICIAL, "Recibo de compra para impresora matricial (forma continua 9.5 x 5.5 pulg, un recibo por hoja, Courier en negro)"],
 ];
