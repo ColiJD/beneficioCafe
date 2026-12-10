@@ -3,13 +3,14 @@ import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { calcularPendientes, crearDetallesFIFO, redondear } from "@/lib/pendientesSalida";
 import { ErrorNegocio, pesoMov, respuestaError } from "@/lib/inventarioMov";
+import { descontarLotes, trazabilidadActiva } from "@/lib/lotes";
 import { calcularCafeDesdeProducto } from "@/lib/calculoCafe";
 export async function POST(req) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA", "COLABORADORES"]);
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
     const body = await req.json();
-    const { compradorID, productoID, descripcion, pesoBrutoLb, totalSacos } = body;
+    const { compradorID, productoID, descripcion, pesoBrutoLb, totalSacos, lotes } = body;
 
     const compradorIdNum = Number(compradorID);
     const productoIdNum = Number(productoID);
@@ -44,6 +45,7 @@ export async function POST(req) {
     }
 
     const roundToTwo = redondear;
+    const conLote = await trazabilidadActiva();
 
     const resultado = await prisma.$transaction(async (tx) => {
       let cantidad = roundToTwo(cantidadSolicitada);
@@ -99,6 +101,9 @@ export async function POST(req) {
           pesoEstimado: false,
         },
       });
+
+      // Con trazabilidad, el café que sale al comprador sale de lotes clasificados
+      if (conLote) await descontarLotes(tx, lotes, productoIdNum, cantidad, "LIQSALIDA", liqSalida.liqSalidaID);
 
       // ----------------------------
       // ✔ FIFO automático para detalles de liquidación

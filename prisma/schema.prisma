@@ -745,7 +745,7 @@ model lote {
   @@index([referenciaTipo, referenciaID], map: "lote_referencia")
 }
 
-// Qué lotes consumió cada venta o entrega (referenciaTipo VENTA | ENTREGA); al anularla se devuelven y se marca revertido.
+// Qué lotes consumió cada venta o entrega (referenciaTipo VENTA | ENTREGA | LIQSALIDA); al anularla se devuelven y se marca revertido.
 model lotemovimiento {
   loteMovID      Int      @id @default(autoincrement())
   loteID         Int
