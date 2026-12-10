@@ -3,6 +3,7 @@ import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 import { validarFlete } from "@/lib/flete";
 import { aplicarAbono, bloquearDeudas, moduloDeDeuda, validarAbono } from "@/lib/abonoDeuda";
+import { hoyHonduras } from "@/lib/fechaDia";
 import { avisarSaldo, salidaPorCompra, validarPagoCaja } from "@/lib/cajaCompra";
 import { getPermisos } from "@/lib/permisos";
 import { puedeEnModulo } from "@/lib/modulos";
@@ -77,10 +78,7 @@ export async function POST(request, req) {
       const acc = await getPermisos(sessionOrResponse.user.id);
       if (!puedeEnModulo(acc, "caja-chica", "crear")) throw new ErrorNegocio("No tiene permiso para registrar en la caja chica.", 403);
     }
-    const hoy = new Date();
-    const fechaSolo = new Date(
-      Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()),
-    );
+    const fechaSolo = hoyHonduras(); // el día de hoy en Honduras, sin depender de la zona del servidor
 
     // Compra, inventario y abono van juntos: si algo falla no se guarda nada.
     const nuevaCompra = await prisma.$transaction(async (tx) => {

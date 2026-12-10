@@ -13,6 +13,7 @@ import {
   InputNumber,
 } from "antd";
 import dayjs from "dayjs";
+import { fechaDia } from "@/lib/fechaDia";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
 import {
@@ -520,8 +521,7 @@ export default function CajaChicaPage() {
             scroll={{ x: "max-content" }}
             columns={[
               { title: "Compra", dataIndex: "compraId", render: (id) => `#${id}` },
-              // compraFecha se guarda como medianoche UTC: se toma solo el día, porque en hora local (UTC-6) caería en el día anterior
-              { title: "Fecha", dataIndex: "compraFecha", render: (f) => dayjs(String(f).slice(0, 10)).format("DD/MM/YYYY") },
+              { title: "Fecha", dataIndex: "compraFecha", render: fechaDia },
               { title: "Cliente", dataIndex: "cliente" },
               { title: "Total compra", dataIndex: "compraTotal", align: "right", render: (m) => `L. ${formatNumber(m)}` },
               { title: "Pendiente", dataIndex: "compraPendiente", align: "right", render: (m) => `L. ${formatNumber(m)}` },

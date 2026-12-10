@@ -9,6 +9,7 @@ import Filtros from "@/components/Filtros";
 import { FiltrosTarjetas } from "@/lib/FiltrosTarjetas";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 import dayjs from "dayjs";
+import { fechaDia } from "@/lib/fechaDia";
 import isSameOrAfter from "dayjs/plugin/isSameOrAfter";
 import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
 import useClientAndDesktop from "@/hook/useClientAndDesktop";
@@ -172,7 +173,7 @@ export default function ClienteDetalle() {
         x = margin;
         const row = [
           d.compraId,
-          new Date(d.compraFecha).toLocaleDateString("es-HN"),
+          fechaDia(d.compraFecha),
           item.tipoCafeNombre,
           truncarDosDecimalesSinRedondear(d.compraCantidadQQ),
           truncarDosDecimalesSinRedondear(d.compraPrecioQQ),
