@@ -263,6 +263,7 @@ model liqdeposito {
   liqPrecio          Decimal?             @db.Decimal(15, 2)
   liqCatidadQQ       Decimal?             @db.Decimal(15, 6)
   liqTotalLps        Decimal?             @db.Decimal(15, 2)
+  liqRebajaUva       Decimal              @default(0) @db.Decimal(15, 2)
   liqEn              String?              @db.VarChar(20)
   liqDescripcion     String?              @db.VarChar(200)
   detalleliqdeposito detalleliqdeposito[]

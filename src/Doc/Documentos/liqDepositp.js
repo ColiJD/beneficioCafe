@@ -56,6 +56,7 @@ export const exportLiquidacionDeposito = async (formState) => {
   const tipoCafe = formState?.tipoCafe || "Tipo de Café";
   const cantidadLiquidar = formState?.cantidadLiquidar || 0;
   const totalPagar = formState?.totalPagar || 0;
+  const rebaja = Number(formState?.rebaja) || 0; // rebaja Café Uva (Lps); totalPagar ya la trae descontada
   const descripcion = formState?.descripcion || "N/A";
   const comprobanteID = formState?.comprobanteID || "0000";
   const cantidadLetras = numeroALetras(totalPagar); // Cambiado a totalPagar para ser consistente
@@ -131,10 +132,16 @@ export const exportLiquidacionDeposito = async (formState) => {
             styles: { textColor: rojo },
           },
           {
-            content: `L. ${formatNumber(totalPagar)}`,
+            content: `L. ${formatNumber(totalPagar + rebaja)}`,
             styles: { textColor: rojo },
           },
         ],
+        ...(rebaja > 0
+          ? [
+              [{ content: "Menos rebaja Café Uva", colSpan: 3, styles: { halign: "right" } }, { content: `-L. ${formatNumber(rebaja)}`, styles: { textColor: rojo } }],
+              [{ content: "Total a pagar", colSpan: 3, styles: { halign: "right", fontStyle: "bold" } }, { content: `L. ${formatNumber(totalPagar)}`, styles: { textColor: rojo, fontStyle: "bold" } }],
+            ]
+          : []),
       ],
       styles: {
         font: fuente,

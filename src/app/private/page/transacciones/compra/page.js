@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { message, Spin, Drawer, List, Button, Badge, Tooltip, Checkbox } from "antd";
 import useEmpresa from "@/components/useEmpresa";
-import { OPCION_DESCUENTO_PRIMERO } from "@/lib/empresa-cliente";
+import { OPCION_DESCUENTO_PRIMERO, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
 import { obtenerClientesSelect, obtenerProductosSelect } from "@/lib/consultas";
@@ -33,10 +33,9 @@ import {
   validarFloatPositivo,
 } from "@/config/validacionesForm";
 
-// Rebaja fija por quintal oro para Café Uva y sus variaciones
-const REBAJA_UVA_POR_QQ = 100;
+import { REBAJA_UVA_POR_QQ, esNombreUva } from "@/lib/rebajaUva";
 const formatoLps = (n) => Number(n).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const esCafeUva = (producto) => /uva/i.test(producto?.data?.productName || "");
+const esCafeUva = (producto) => esNombreUva(producto?.data?.productName);
 
 export default function CompraForm({ compraId }) {
   const [clientes, setClientes] = useState([]);
@@ -83,6 +82,7 @@ export default function CompraForm({ compraId }) {
   const tipoAbono = abonoTipo?.value; // nunca preseleccionado: abonar es opcional
   const abonoNum = parseFloat(compraAbono) || 0;
   const { tieneOpcion } = useEmpresa();
+  const usaRebajaUva = tieneOpcion(OPCION_REBAJA_UVA); // la rebaja del Café Uva solo corre si la empresa la activó
   const [descuentoPrimero, setDescuentoPrimero] = useState(false); // solo se ofrece si la empresa activó la opción
   const usaDescuentoPrimero = tieneOpcion(OPCION_DESCUENTO_PRIMERO) && descuentoPrimero;
 
@@ -187,7 +187,7 @@ export default function CompraForm({ compraId }) {
     const retencion = oroConDano * 0.96;
 
     // ⬅️ 3. Rebaja de L. 100 por quintal oro (solo Café Uva)
-    const rebajaUva = esCafeUva(producto)
+    const rebajaUva = usaRebajaUva && esCafeUva(producto)
       ? Number((oroConDano * REBAJA_UVA_POR_QQ).toFixed(2))
       : 0;
 
@@ -204,6 +204,7 @@ export default function CompraForm({ compraId }) {
     compraPorcDano,
     compraFlete,
     usaDescuentoPrimero,
+    usaRebajaUva,
   ]);
 
   // Validación

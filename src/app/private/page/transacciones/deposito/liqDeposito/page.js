@@ -18,6 +18,9 @@ import {
 } from "@/config/validacionesForm";
 import { validarDatos } from "@/lib/validacionesForm";
 import { exportLiquidacionDeposito } from "@/Doc/Documentos/liqDepositp";
+import { REBAJA_UVA_POR_QQ, rebajaUva } from "@/lib/rebajaUva";
+import useEmpresa from "@/components/useEmpresa";
+import { OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
 import { FloatingButton } from "@/components/Button";
 import { UnorderedListOutlined, SolutionOutlined } from "@ant-design/icons";
 import { useRouter } from "next/navigation";
@@ -51,9 +54,13 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
   const handleChange = (key, value) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
 
+  // Café Uva: se descuenta el despulpado por cada QQ oro liquidado
+  const { tieneOpcion } = useEmpresa();
+  const rebaja = tieneOpcion(OPCION_REBAJA_UVA) ? rebajaUva(producto?.label, formState.depositoCantidadQQ || 0) : 0;
   const totalLiquidacion = (
     parseFloat(formState.depositoCantidadQQ || 0) *
-    parseFloat(formState.depositoPrecioQQ || 0)
+      parseFloat(formState.depositoPrecioQQ || 0) -
+    rebaja
   ).toFixed(2);
   const ops = useOperacionesRapidas(formState.cliente, { ocultar: embebido });
 
@@ -282,6 +289,7 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
             cantidadLiquidar: parseFloat(formState.depositoCantidadQQ),
             precio: parseFloat(formState.depositoPrecioQQ),
             totalPagar: parseFloat(totalLiquidacion),
+            rebaja,
             descripcion: formState.depositoDescripcion,
             saldoPendiente: result.saldoDespues,
             comprobanteID: result.liqID,
@@ -366,6 +374,15 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
       readOnly: true,
     },
 
+    ...(rebaja > 0
+      ? [{
+          key: "rebajaUva",
+          label: "Rebaja Café Uva",
+          type: "Float",
+          readOnly: true,
+          tooltip: `Se rebajan L. ${REBAJA_UVA_POR_QQ} por cada quintal oro liquidado.`,
+        }]
+      : []),
     {
       key: "totalLiquidacion",
       label: "Total a pagar (Lps)",
@@ -379,9 +396,9 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
   // Mapear configuración a campos con estado y errores
   const fields = fieldsConfig.map((f) => ({
     ...f,
-    value: f.key === "totalLiquidacion" ? totalLiquidacion : formState[f.key],
+    value: f.key === "totalLiquidacion" ? totalLiquidacion : f.key === "rebajaUva" ? rebaja : formState[f.key],
     setter:
-      f.key !== "totalLiquidacion" ? (v) => handleChange(f.key, v) : () => {},
+      f.key !== "totalLiquidacion" && f.key !== "rebajaUva" ? (v) => handleChange(f.key, v) : () => {},
     error: errors[f.label] || null,
   }));
 
