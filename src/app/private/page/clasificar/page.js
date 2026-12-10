@@ -1,15 +1,22 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Table, Button, Modal, Input, InputNumber, Select, Tag, Tabs, Popconfirm, Space, Switch, Timeline, message } from "antd";
+import { Table, Button, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Timeline, Steps, message } from "antd";
 import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
 import usePermisos from "@/components/usePermisos";
 import { fetchCache } from "@/lib/consultas";
 import { puedeEnModulo } from "@/lib/modulos";
+import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
-const qq = (v) => Number(v).toFixed(2);
+// Los quintales se truncan a 2 decimales (no se redondean), igual que lo que guarda el servidor.
+const qq = (v) => truncarDosDecimalesSinRedondear(Number(v)).toFixed(2);
 const proveedor = (p) => p.cliente || p.comprador || "—";
+// "8 % · 20 lb"; con un solo dato, ese; sin datos, raya.
+// Los campos de la tabla 2.2 solo aplican al lote de Café Seco (el servidor lo vuelve a comprobar).
+const esSeco = (producto) => /^caf[eé] seco$/i.test(String(producto ?? "").trim());
+const DANIOS = ["Fermento", "Fenol", "Moho", "Taza áspera"];
+const pctPeso =(pct, peso, u) => [pct != null && `${pct} %`, peso != null && `${peso} ${u ?? ""}`.trim()].filter(Boolean).join(" · ") || "—";
 
 export default function ClasificarPage() {
   const acc = usePermisos();
@@ -18,16 +25,25 @@ export default function ClasificarPage() {
   const [clientes, setClientes] = useState([]); // para elegir el proveedor cuando el ingreso no trae uno (saldo anterior)
   const [form, setForm] = useState(null); // ingreso elegido + campos de la ficha
   const [guardando, setGuardando] = useState(false);
+  const [paso, setPaso] = useState(0); // 0: datos de recepción (todos los cafés), 1: variedad, calidad y observaciones
   const [verAnulados, setVerAnulados] = useState(false); // los lotes anulados no estorban en la lista: se ven solo si se pide
   const [traza, setTraza] = useState(null); // historia del lote que se está consultando
   const [cuadre, setCuadre] = useState([]); // inventario contra lotes, por producto
   const [msg, ctx] = message.useMessage();
 
+  // Si una consulta falla se avisa (antes la lista quedaba vacía sin explicación).
   const cargar = async () => {
-    const r = await fetch("/api/clasificar");
-    if (r.ok) setDatos(await r.json());
-    const c = await fetch("/api/clasificar/cuadre");
-    if (c.ok) setCuadre(await c.json());
+    const pedir = async (url, poner, que) => {
+      try {
+        const r = await fetch(url);
+        if (r.ok) return poner(await r.json());
+        msg.error(`${que}: ${(await r.json().catch(() => ({}))).error || `error ${r.status}`}`);
+      } catch {
+        msg.error(`${que}: no se pudo conectar con el servidor`);
+      }
+    };
+    await pedir("/api/clasificar", setDatos, "No se pudieron cargar los ingresos y lotes");
+    await pedir("/api/clasificar/cuadre", setCuadre, "No se pudo cargar el cuadre");
   };
   const cargarCatalogos = async () => {
     const [variedad, calidad, finca] = await Promise.all(["variedad", "calidad", "finca"].map((t) => fetch(`/api/catalogos/${t}`).then((r) => (r.ok ? r.json() : []))));
@@ -43,7 +59,17 @@ export default function ClasificarPage() {
   const fincas = cat.finca.filter((x) => x.activo).sort((a, b) => Number(b.clienteID === form?.clienteID && !!form?.clienteID) - Number(a.clienteID === form?.clienteID && !!form?.clienteID))
     .map((x) => ({ value: x.fincaID, label: x.nombre }));
 
-  const abrir = (p) => setForm({ ...p, cantidadQQ: p.pendienteQQ, variedadID: undefined, calidadID: undefined, fincaID: undefined, humedad: null, observaciones: "" });
+  // El peso recibido se propone con el peso bruto del ingreso (en lb), en proporción a lo que se clasifica.
+  const pesoProporcional = (p, qq) => (p.pesoBrutoLb && p.ingresoQQ > 0 && qq > 0 ? Math.round((p.pesoBrutoLb * qq / p.ingresoQQ) * 100) / 100 : null);
+  // Sacos del ingreso en proporción a lo que se clasifica; solo lectura (el servidor calcula los mismos).
+  const sacosDe = (f) => (f.cantidadSacos != null && f.ingresoQQ > 0 && f.cantidadQQ > 0 ? Math.round((f.cantidadSacos * f.cantidadQQ / f.ingresoQQ) * 100) / 100 : f.cantidadSacos ?? null);
+  // Paso 1: lo mínimo que hay que llenar antes de pasar al siguiente; el servidor valida todo otra vez al guardar.
+  const siguiente = () => {
+    const falta = !form.loteID && !(form.cantidadQQ > 0) ? "la cantidad a clasificar" : !form.fincaID ? "la procedencia (finca)" : !(form.pesoRecibido > 0) ? "el peso recibido" : form.humedad == null ? "la humedad" : null;
+    if (falta) return msg.error(`Falta ${falta}`);
+    setPaso(1);
+  };
+  const abrir = (p) => (setPaso(0), setForm({ ...p, ingresoQQ: p.cantidadQQ, cantidadQQ: p.pendienteQQ, unidadPeso: "lb", pesoRecibido: pesoProporcional({ ...p, ingresoQQ: p.cantidadQQ }, p.pendienteQQ), variedadID: undefined, calidadID: undefined, fincaID: undefined, humedad: null, observaciones: "" }));
   const guardar = async () => {
     setGuardando(true);
     try {
@@ -58,7 +84,7 @@ export default function ClasificarPage() {
     }
   };
 
-  const editar = (l) => setForm({ ...l, observaciones: l.observaciones ?? "" });
+  const editar = (l) => (setPaso(0), setForm({ ...l, observaciones: l.observaciones ?? "" }));
   const anular = async (l) => {
     const res = await fetch(`/api/clasificar/${l.loteID}`, { method: "DELETE" });
     if (!res.ok) return msg.error((await res.json()).error || "Error");
@@ -94,6 +120,10 @@ export default function ClasificarPage() {
     { title: "Calidad", dataIndex: "calidad", render: (v) => v ?? "—" },
     { title: "Finca", dataIndex: "finca", render: (v) => v ?? "—" },
     { title: "Humedad %", dataIndex: "humedad", align: "right", render: (v) => (v == null ? "—" : v.toFixed(2)) },
+    { title: "Peso recibido", dataIndex: "pesoRecibido", align: "right", render: (v, l) => (v == null ? "—" : `${v.toFixed(2)} ${l.unidadPeso}`) },
+    { title: "Responsable", dataIndex: "responsable", render: (v) => v ?? "—" },
+    { title: "Imperfecto", render: (_, l) => pctPeso(l.imperfectoPct, l.imperfectoPeso, l.unidadPeso) },
+    { title: "Exportable", render: (_, l) => pctPeso(l.exportablePct, l.exportablePeso, l.unidadPeso) },
     { title: "QQ", dataIndex: "cantidadQQ", align: "right", render: qq },
     { title: "Saldo QQ", dataIndex: "saldoQQ", align: "right", render: qq },
     {
@@ -143,8 +173,16 @@ export default function ClasificarPage() {
           <>
             <p>
               <b>{traza.lote.producto}</b> · {qq(traza.lote.cantidadQQ)} QQ · saldo {qq(traza.lote.saldoQQ)} QQ · {traza.lote.estado}<br />
+              Peso recibido: {traza.lote.pesoRecibido == null ? "—" : `${traza.lote.pesoRecibido.toFixed(2)} ${traza.lote.unidadPeso}`}<br />
               Variedad: {traza.lote.variedad ?? "—"} · Calidad: {traza.lote.calidad ?? "—"} · Finca: {traza.lote.finca ?? "—"} · Humedad: {traza.lote.humedad == null ? "—" : `${traza.lote.humedad.toFixed(2)} %`}<br />
-              Proveedor: {proveedor(traza.lote)}
+              Imperfecto: {pctPeso(traza.lote.imperfectoPct, traza.lote.imperfectoPeso, traza.lote.unidadPeso)} · Exportable: {pctPeso(traza.lote.exportablePct, traza.lote.exportablePeso, traza.lote.unidadPeso)}<br />
+              {esSeco(traza.lote.producto) && (
+                <>
+                  Rendimiento: {traza.lote.rendimiento ?? "—"} · Cereza seca: {pctPeso(traza.lote.cerezaSecaPct, traza.lote.cerezaSecaPeso, traza.lote.unidadPeso)} · Cáscara: {pctPeso(traza.lote.cascaraPct, traza.lote.cascaraPeso, traza.lote.unidadPeso)} · Grano pelado: {pctPeso(traza.lote.granoPeladoPct, traza.lote.granoPeladoPeso, traza.lote.unidadPeso)}<br />
+                  Taza: {traza.lote.tazaLimpias ?? "—"} limpias / {traza.lote.tazaDanio ?? "—"} con daño · Daño: {traza.lote.descripcionDanio ?? "—"}<br />
+                </>
+              )}
+              Responsable: {traza.lote.responsable ?? "—"} · Proveedor: {proveedor(traza.lote)}
             </p>
             <Timeline items={[
               ...traza.madres.map((m) => ({ children: <>Viene del lote <b>{m.codigo}</b> ({m.origen === "SALDO_ANTERIOR" ? "saldo anterior" : m.producto}) · {qq(m.cantidadQQ)} QQ</> })),
@@ -157,13 +195,22 @@ export default function ClasificarPage() {
           </>
         )}
       </Modal>
-      <Modal open={!!form} title={form ? (form.loteID ? `Modificar lote ${form.codigo} · ${form.producto}` : `Clasificar · ${form.producto} · ${form.referenciaTipo}`) : ""} okText={form?.loteID ? "Guardar cambios" : "Crear lote"} cancelText="Cancelar" confirmLoading={guardando} onOk={guardar} onCancel={() => setForm(null)}>
+      <Modal open={!!form} title={form ? (form.loteID ? `Modificar lote ${form.codigo} · ${form.producto}` : `Clasificar · ${form.producto} · ${form.referenciaTipo}`) : ""} onCancel={() => setForm(null)}
+        footer={[
+          <Button key="c" onClick={() => setForm(null)}>Cancelar</Button>,
+          paso === 1 && <Button key="a" onClick={() => setPaso(0)}>Anterior</Button>,
+          paso === 0
+            ? <Button key="s" type="primary" onClick={siguiente}>Siguiente</Button>
+            : <Button key="g" type="primary" loading={guardando} onClick={guardar}>{form?.loteID ? "Guardar cambios" : "Crear lote"}</Button>,
+        ]}>
         {form && (
           <>
-            <p>Fecha: <b>{dia(form.fecha)}</b>{!form.loteID && proveedor(form) !== "—" && <> · Proveedor: <b>{proveedor(form)}</b></>}</p>
+            <Steps size="small" current={paso} style={{ marginBottom: 16 }} items={[{ title: "Recepción" }, { title: "Clasificación" }]} />
+            {paso === 0 && (<>
+            <p>Fecha: <b>{dia(form.fecha)}</b> · Sacos: <b>{sacosDe(form) ?? "—"}</b>{!form.loteID && proveedor(form) !== "—" && <> · Cliente: <b>{proveedor(form)}</b></>}</p>
             {(form.loteID || proveedor(form) === "—") && (
               <>
-                <p>Proveedor (opcional)</p>
+                <p>Cliente / proveedor (opcional)</p>
                 <Select allowClear showSearch optionFilterProp="label" placeholder="Productor o proveedor del café" style={{ width: "100%" }} value={form.clienteID}
                   options={clientes.map((c) => ({ value: c.clienteID, label: `${c.clienteNombre ?? ""} ${c.clienteApellido ?? ""}`.trim() }))}
                   onChange={(v) => setForm({ ...form, clienteID: v ?? null })} />
@@ -172,19 +219,60 @@ export default function ClasificarPage() {
             {form.loteID ? <p>Cantidad: <b>{qq(form.cantidadQQ)} QQ</b> (para cambiarla, anule el lote y clasifique de nuevo)</p> : (
               <>
                 <p>Cantidad a clasificar en este lote (QQ), máximo {qq(form.pendienteQQ)}</p>
-                <InputNumber min={0.01} max={form.pendienteQQ} step={0.5} style={{ width: "100%" }} value={form.cantidadQQ} onChange={(v) => setForm({ ...form, cantidadQQ: v })} />
+                <InputNumber min={0.01} max={form.pendienteQQ} step={0.5} style={{ width: "100%" }} value={form.cantidadQQ} onChange={(v) => setForm({ ...form, cantidadQQ: v, ...(form.unidadPeso === "lb" && pesoProporcional(form, v) != null ? { pesoRecibido: pesoProporcional(form, v) } : {}) })} />
               </>
             )}
-            <p style={{ marginTop: 12 }}>Variedad</p>
-            <Select showSearch optionFilterProp="label" style={{ width: "100%" }} value={form.variedadID} options={opciones("variedad", "variedadID")} onChange={(v) => setForm({ ...form, variedadID: v })} />
-            <p style={{ marginTop: 12 }}>Calidad</p>
-            <Select showSearch optionFilterProp="label" style={{ width: "100%" }} value={form.calidadID} options={opciones("calidad", "calidadID")} onChange={(v) => setForm({ ...form, calidadID: v })} />
-            <p style={{ marginTop: 12 }}>Finca y procedencia</p>
+            <p style={{ marginTop: 12 }}>Peso recibido (lo que marcó la báscula, bruto)</p>
+            <Space.Compact style={{ width: "100%" }}>
+              <InputNumber min={0.01} step={1} style={{ width: "100%" }} value={form.pesoRecibido} onChange={(v) => setForm({ ...form, pesoRecibido: v })} />
+              <Select style={{ width: 90 }} value={form.unidadPeso} options={[{ value: "lb", label: "lb" }, { value: "qq", label: "qq" }, { value: "kg", label: "kg" }]} onChange={(v) => setForm({ ...form, unidadPeso: v })} />
+            </Space.Compact>
+            <p style={{ marginTop: 12 }}>Procedencia (finca)</p>
             <Select showSearch optionFilterProp="label" style={{ width: "100%" }} value={form.fincaID} options={fincas} onChange={(v) => setForm({ ...form, fincaID: v })} />
             <p style={{ marginTop: 12 }}>Humedad (%)</p>
             <InputNumber min={0} max={100} step={0.1} style={{ width: "100%" }} value={form.humedad} onChange={(v) => setForm({ ...form, humedad: v })} />
+            </>)}
+            {paso === 1 && (<>
+            <p>Variedad</p>
+            <Select showSearch optionFilterProp="label" style={{ width: "100%" }} value={form.variedadID} options={opciones("variedad", "variedadID")} onChange={(v) => setForm({ ...form, variedadID: v })} />
+            <p style={{ marginTop: 12 }}>Calidad</p>
+            <Select showSearch optionFilterProp="label" style={{ width: "100%" }} value={form.calidadID} options={opciones("calidad", "calidadID")} onChange={(v) => setForm({ ...form, calidadID: v })} />
+            {[["imperfecto", "Imperfecto (merma o defecto)"], ["exportable", "Exportable (proyección de rendimiento)"]].map(([k, titulo]) => (
+              <div key={k}>
+                <p style={{ marginTop: 12 }}>{titulo} · opcional</p>
+                <Space.Compact style={{ width: "100%" }}>
+                  <InputNumber min={0} max={100} step={0.1} style={{ width: "50%" }} placeholder="Porcentaje" suffix="%" value={form[`${k}Pct`]} onChange={(v) => setForm({ ...form, [`${k}Pct`]: v })} />
+                  <InputNumber min={0} step={1} style={{ width: "50%" }} placeholder="Peso" suffix={form.unidadPeso} value={form[`${k}Peso`]} onChange={(v) => setForm({ ...form, [`${k}Peso`]: v })} />
+                </Space.Compact>
+              </div>
+            ))}
+            {esSeco(form.producto) && (
+              <>
+                <p style={{ marginTop: 12 }}>Rendimiento (factor o % de conversión a oro) · opcional</p>
+                <InputNumber min={0} step={0.01} style={{ width: "100%" }} value={form.rendimiento} onChange={(v) => setForm({ ...form, rendimiento: v })} />
+                {[["cerezaSeca", "Cereza seca (sin despulpar)"], ["cascara", "Cáscara (pergamino o cascarilla libre)"], ["granoPelado", "Grano pelado (dañado en el despulpado)"]].map(([k, titulo]) => (
+                  <div key={k}>
+                    <p style={{ marginTop: 12 }}>{titulo} · opcional</p>
+                    <Space.Compact style={{ width: "100%" }}>
+                      <InputNumber min={0} max={100} step={0.1} style={{ width: "50%" }} placeholder="Porcentaje" suffix="%" value={form[`${k}Pct`]} onChange={(v) => setForm({ ...form, [`${k}Pct`]: v })} />
+                      <InputNumber min={0} step={1} style={{ width: "50%" }} placeholder="Peso" suffix={form.unidadPeso} value={form[`${k}Peso`]} onChange={(v) => setForm({ ...form, [`${k}Peso`]: v })} />
+                    </Space.Compact>
+                  </div>
+                ))}
+                <p style={{ marginTop: 12 }}>Calidad de taza (tazas de la muestra) · opcional</p>
+                <Space.Compact style={{ width: "100%" }}>
+                  <InputNumber min={0} precision={0} style={{ width: "50%" }} placeholder="Limpias" value={form.tazaLimpias} onChange={(v) => setForm({ ...form, tazaLimpias: v })} />
+                  <InputNumber min={0} precision={0} style={{ width: "50%" }} placeholder="Con daño" value={form.tazaDanio} onChange={(v) => setForm({ ...form, tazaDanio: v })} />
+                </Space.Compact>
+                <p style={{ marginTop: 12 }}>Descripción del daño · opcional</p>
+                <AutoComplete style={{ width: "100%" }} maxLength={100} placeholder="Elija o escriba" value={form.descripcionDanio ?? ""} options={DANIOS.map((d) => ({ value: d }))} onChange={(v) => setForm({ ...form, descripcionDanio: v })} />
+              </>
+            )}
+            <p style={{ marginTop: 12 }}>Responsable del análisis (quien lo realiza y valida)</p>
+            <Input maxLength={100} placeholder="Si lo deja vacío, será su usuario" value={form.responsable ?? ""} onChange={(e) => setForm({ ...form, responsable: e.target.value })} />
             <p style={{ marginTop: 12 }}>Observaciones (opcional)</p>
             <Input.TextArea rows={2} maxLength={200} value={form.observaciones} onChange={(e) => setForm({ ...form, observaciones: e.target.value })} />
+            </>)}
           </>
         )}
       </Modal>

@@ -2,6 +2,10 @@ import { ErrorNegocio, redondear } from "@/lib/inventarioMov";
 import prisma from "@/lib/prisma";
 import { getEmpresa } from "@/lib/empresa";
 import { OPCION_TRAZABILIDAD, opcionActiva } from "@/lib/empresa-cliente";
+import { PRODUCTO_SECO } from "@/lib/servicioSecado";
+
+// Campos de la tabla 2.2 (Pergamino Seco): solo se guardan en lotes de Café Seco.
+export const CAMPOS_SECO = ["rendimiento", "cerezaSecaPct", "cerezaSecaPeso", "cascaraPct", "cascaraPeso", "granoPeladoPct", "granoPeladoPeso", "tazaLimpias", "tazaDanio", "descripcionDanio"];
 
 // shortcut: prefijo fijo; subirlo a un campo de empresa cuando otro cliente use otra sigla.
 export const PREFIJO_LOTE = "CH";
@@ -18,7 +22,7 @@ export async function siguienteCodigo(tx, cosecha) {
 // Una compra directa trae su proveedor; el resto se completa en la ficha.
 // Se excluye el café que vuelve de un secado hecho con lote: ya tiene su propio lote.
 export const SQL_PENDIENTES = `
-  SELECT m.movimientoID, m.fecha, m.referenciaTipo, m.cantidadQQ, m.cantidadSacos, ic.productoID, p.productName AS producto,
+  SELECT m.movimientoID, m.fecha, m.referenciaTipo, m.cantidadQQ, m.cantidadSacos, m.pesoBrutoLb, ic.productoID, p.productName AS producto,
          c.clienteID, c.compradorID,
          TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente,
          co.compradorNombre AS comprador,
@@ -32,6 +36,10 @@ export const SQL_PENDIENTES = `
   LEFT JOIN secado sd ON m.referenciaTipo LIKE '%Secado #%' AND sd.secadoId = m.referenciaID
   WHERE m.tipoMovimiento = 'Entrada'
     AND sd.loteID IS NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM lotemovimiento lm WHERE lm.revertido = 1 AND (
+        (m.referenciaTipo = 'Anulación Entrega Contrato' AND lm.referenciaTipo = 'ENTREGA' AND m.nota LIKE CONCAT('%entrega #', lm.referenciaID, ' (%'))
+        OR (m.referenciaTipo = 'Anulación Liquidación Salida' AND lm.referenciaTipo = 'LIQSALIDA' AND lm.referenciaID = m.referenciaID)))
     AND m.movimientoID > (SELECT COALESCE(MAX(referenciaID), 0) FROM lote WHERE origen = 'SALDO_ANTERIOR')`;
 
 /** Valida la ficha de clasificación; devuelve los datos limpios o lanza ErrorNegocio. */
@@ -53,11 +61,44 @@ export function validarFicha(b) {
   const fincaID = id(b.fincaID, "la finca");
   const humedad = Number(b.humedad);
   if (b.humedad === "" || b.humedad == null || !(humedad >= 0 && humedad <= 100)) throw new ErrorNegocio("La humedad debe estar entre 0 y 100 %");
+  const pesoRecibido = Number(b.pesoRecibido);
+  if (b.pesoRecibido === "" || b.pesoRecibido == null || !(pesoRecibido > 0)) throw new ErrorNegocio("Ingrese el peso recibido");
+  const unidadPeso = String(b.unidadPeso ?? "").toLowerCase();
+  if (!["lb", "qq", "kg"].includes(unidadPeso)) throw new ErrorNegocio("Seleccione la unidad del peso: lb, qq o kg");
+  const responsable = String(b.responsable ?? "").trim().slice(0, 100);
+  if (!responsable) throw new ErrorNegocio("Escriba el nombre del responsable del análisis");
   // Proveedor (productor): opcional; solo cuenta cuando el ingreso no trae uno (saldo anterior).
   const clienteID = b.clienteID ? id(b.clienteID, "el proveedor") : null;
+  // Imperfecto y exportable: manuales y opcionales (vacío = sin dato). Porcentaje de 0 a 100; peso en la unidad del peso recibido.
+  const opcional = (v, nombre, max) => {
+    if (v === "" || v == null) return null;
+    const n = Number(v);
+    if (!(n >= 0 && n <= max)) throw new ErrorNegocio(`${nombre} no es válido`);
+    return redondear(n);
+  };
+  const imperfectoPct = opcional(b.imperfectoPct, "El porcentaje de imperfecto", 100);
+  const exportablePct = opcional(b.exportablePct, "El porcentaje de exportable", 100);
+  if ((imperfectoPct ?? 0) + (exportablePct ?? 0) > 100) throw new ErrorNegocio("Imperfecto y exportable suman más de 100 %");
+  // Café seco (tabla 2.2): manuales y opcionales; las tazas son conteos enteros de la muestra.
+  const tazas = (v, nombre) => {
+    if (v === "" || v == null) return null;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0) throw new ErrorNegocio(`${nombre} debe ser un número entero, cero o más`);
+    return n;
+  };
+  const seco = {
+    rendimiento: opcional(b.rendimiento, "El rendimiento", 99999),
+    cerezaSecaPct: opcional(b.cerezaSecaPct, "El porcentaje de cereza seca", 100), cerezaSecaPeso: opcional(b.cerezaSecaPeso, "El peso de cereza seca", 1e12),
+    cascaraPct: opcional(b.cascaraPct, "El porcentaje de cáscara", 100), cascaraPeso: opcional(b.cascaraPeso, "El peso de cáscara", 1e12),
+    granoPeladoPct: opcional(b.granoPeladoPct, "El porcentaje de grano pelado", 100), granoPeladoPeso: opcional(b.granoPeladoPeso, "El peso de grano pelado", 1e12),
+    tazaLimpias: tazas(b.tazaLimpias, "Las tazas limpias"), tazaDanio: tazas(b.tazaDanio, "Las tazas con daño"),
+    descripcionDanio: String(b.descripcionDanio ?? "").trim().slice(0, 100) || null,
+  };
   return {
     movimientoID, loteOrigenID, cantidadQQ, variedadID, calidadID, fincaID, clienteID,
-    humedad: redondear(humedad),
+    humedad: redondear(humedad), pesoRecibido: redondear(pesoRecibido), unidadPeso,
+    responsable, imperfectoPct, exportablePct, ...seco,
+    imperfectoPeso: opcional(b.imperfectoPeso, "El peso imperfecto", 1e12), exportablePeso: opcional(b.exportablePeso, "El peso exportable", 1e12),
     observaciones: String(b.observaciones ?? "").trim().slice(0, 200) || null,
   };
 }
@@ -65,8 +106,17 @@ export function validarFicha(b) {
 /** Valida la edición de un lote: mismos campos de la ficha, sin ingreso ni cantidad. */
 export function validarEdicion(b) {
   // shortcut: reutiliza validarFicha con un ingreso y cantidad de relleno; separar si la ficha crece.
-  const { variedadID, calidadID, fincaID, humedad, clienteID, observaciones } = validarFicha({ ...b, movimientoID: 1, cantidadQQ: 1 });
-  return { variedadID, calidadID, fincaID, humedad, clienteID, observaciones };
+  const { movimientoID, loteOrigenID, cantidadQQ, ...ficha } = validarFicha({ ...b, movimientoID: 1, cantidadQQ: 1 });
+  return ficha;
+}
+
+/** Guarda los campos de café seco del lote; si el producto no es Café Seco quedan en null. Llamar dentro de la transacción. */
+export async function guardarSeco(tx, loteID, productoID, f) {
+  const [p] = await tx.$queryRaw`SELECT productName FROM producto WHERE productID = ${Number(productoID)}`;
+  const v = (k) => (p?.productName === PRODUCTO_SECO ? f[k] : null);
+  await tx.$executeRaw`UPDATE lote SET rendimiento = ${v("rendimiento")}, cerezaSecaPct = ${v("cerezaSecaPct")}, cerezaSecaPeso = ${v("cerezaSecaPeso")},
+    cascaraPct = ${v("cascaraPct")}, cascaraPeso = ${v("cascaraPeso")}, granoPeladoPct = ${v("granoPeladoPct")}, granoPeladoPeso = ${v("granoPeladoPeso")},
+    tazaLimpias = ${v("tazaLimpias")}, tazaDanio = ${v("tazaDanio")}, descripcionDanio = ${v("descripcionDanio")} WHERE loteID = ${Number(loteID)}`;
 }
 
 /** ¿La empresa usa trazabilidad por lote? Con ella encendida, secar exige un lote clasificado. */
@@ -170,6 +220,9 @@ export async function exigirSinClasificar(tx, movimientoID) {
   if (!movimientoID) return;
   const [l] = await tx.$queryRaw`SELECT codigo FROM lote WHERE referenciaTipo = 'MOVIMIENTO' AND referenciaID = ${Number(movimientoID)} AND origen <> 'SALDO_ANTERIOR' AND estado <> 'Anulado' LIMIT 1`;
   if (l) throw new ErrorNegocio(`Este ingreso ya está clasificado en el lote ${l.codigo}: anule el lote en Clasificar café antes de modificarlo o anularlo`);
+  // Un ingreso anterior al corte vive dentro del saldo anterior: cambiarlo descuadra ese lote.
+  const [{ corte }] = await tx.$queryRaw`SELECT MAX(referenciaID) corte FROM lote WHERE origen = 'SALDO_ANTERIOR'`;
+  if (corte && Number(movimientoID) <= Number(corte)) throw new ErrorNegocio("Este ingreso forma parte del saldo anterior (ya contado en su lote): no se puede modificar ni anular desde aquí");
 }
 
 /** ¿La venta/entrega salió de lotes? Entonces no se cambia su cantidad ni su café: se anula y se registra otra. */

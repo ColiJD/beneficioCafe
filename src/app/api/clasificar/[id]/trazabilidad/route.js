@@ -1,9 +1,10 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { CAMPOS_SECO } from "@/lib/lotes";
 
 const LOTE = (id) => prisma.$queryRaw`
-  SELECT l.loteID, l.codigo, l.fecha, l.origen, l.estado, l.cantidadQQ, l.saldoQQ, l.humedad, l.referenciaTipo, l.referenciaID, l.loteOrigenID,
+  SELECT l.loteID, l.codigo, l.fecha, l.origen, l.estado, l.cantidadQQ, l.saldoQQ, l.humedad, l.pesoRecibido, l.unidadPeso, l.responsable, l.imperfectoPct, l.imperfectoPeso, l.exportablePct, l.exportablePeso, l.rendimiento, l.cerezaSecaPct, l.cerezaSecaPeso, l.cascaraPct, l.cascaraPeso, l.granoPeladoPct, l.granoPeladoPeso, l.tazaLimpias, l.tazaDanio, l.descripcionDanio, l.referenciaTipo, l.referenciaID, l.loteOrigenID,
          p.productName AS producto, v.nombre AS variedad, q.nombre AS calidad, f.nombre AS finca,
          TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente, co.compradorNombre AS comprador
   FROM lote l JOIN producto p ON p.productID = l.productoID
@@ -12,7 +13,7 @@ const LOTE = (id) => prisma.$queryRaw`
   WHERE l.loteID = ${id}`;
 
 const num = (v) => (v == null ? v : Number(v));
-const fila = (l) => ({ ...l, cantidadQQ: num(l.cantidadQQ), saldoQQ: num(l.saldoQQ), humedad: num(l.humedad) });
+const fila = (l) => ({ ...l, cantidadQQ: num(l.cantidadQQ), saldoQQ: num(l.saldoQQ), humedad: num(l.humedad), pesoRecibido: num(l.pesoRecibido), imperfectoPct: num(l.imperfectoPct), imperfectoPeso: num(l.imperfectoPeso), exportablePct: num(l.exportablePct), exportablePeso: num(l.exportablePeso), ...Object.fromEntries(CAMPOS_SECO.filter((k) => k !== "descripcionDanio").map((k) => [k, num(l[k])])) });
 
 // Historia de un lote: de dónde viene (ingreso, saldo anterior o lote madre), qué se hizo con él (secados, ventas, entregas,
 // liquidaciones, transferencias) y qué lotes nacieron de él.

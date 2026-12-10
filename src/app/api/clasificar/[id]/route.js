@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, TX_ESPERA, respuestaError } from "@/lib/inventarioMov";
-import { moverLote, validarEdicion } from "@/lib/lotes";
+import { moverLote, validarEdicion, guardarSeco } from "@/lib/lotes";
 
 // Bloquea el lote y comprueba que sea una clasificación vigente (no saldo anterior, no anulada).
 async function lotePropio(tx, id) {
@@ -13,19 +13,23 @@ async function lotePropio(tx, id) {
   return l;
 }
 
-// Corrige variedad, calidad, finca, humedad, proveedor y observaciones. La cantidad no se edita: se anula y se vuelve a clasificar.
+// Corrige variedad, calidad, finca, humedad, peso recibido, proveedor y observaciones. La cantidad no se edita: se anula y se vuelve a clasificar.
 export async function PUT(req, { params }) {
   const s = await checkRole(req);
   if (s instanceof Response) return s;
   try {
     const { id } = await params;
-    const f = validarEdicion(await req.json().catch(() => ({})));
+    const body = await req.json().catch(() => ({}));
+    // Sin responsable escrito (lote anterior sin él), lo es quien modifica (el usuario de la sesión).
+    const f = validarEdicion({ ...body, responsable: String(body.responsable ?? "").trim() || s.user.name || s.user.email });
     const r = await prisma.$transaction(async (tx) => {
       const l = await lotePropio(tx, id);
       const lote = await tx.lote.update({
         where: { loteID: l.loteID },
         data: { variedadID: f.variedadID, calidadID: f.calidadID, fincaID: f.fincaID, humedad: f.humedad, clienteID: f.clienteID, observaciones: f.observaciones },
       });
+      await tx.$executeRaw`UPDATE lote SET pesoRecibido = ${f.pesoRecibido}, unidadPeso = ${f.unidadPeso}, responsable = ${f.responsable}, imperfectoPct = ${f.imperfectoPct}, imperfectoPeso = ${f.imperfectoPeso}, exportablePct = ${f.exportablePct}, exportablePeso = ${f.exportablePeso} WHERE loteID = ${l.loteID}`;
+      await guardarSeco(tx, l.loteID, l.productoID, f);
       // Los lotes secos derivados heredan el origen; su humedad es la del secado y no se toca.
       const { count } = await tx.lote.updateMany({
         where: { loteOrigenID: l.loteID, origen: "SECADO", estado: { not: "Anulado" } },

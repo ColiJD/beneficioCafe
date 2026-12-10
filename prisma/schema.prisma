@@ -726,7 +726,25 @@ model lote {
   clienteID      Int?
   compradorID    Int?
   humedad        Decimal?  @db.Decimal(5, 2)
-  origen         String    @db.VarChar(20)
+  pesoRecibido   Decimal?  @db.Decimal(15, 2) // peso físico recibido (ficha de clasificación); el saldo sigue en QQ oro
+  unidadPeso     String?   @db.VarChar(2) // lb | qq | kg
+  imperfectoPct  Decimal?  @db.Decimal(5, 2) // merma o defecto, manual (ficha de clasificación)
+  imperfectoPeso Decimal?  @db.Decimal(15, 2) // en la unidad de pesoRecibido
+  exportablePct  Decimal?  @db.Decimal(5, 2) // proyección de rendimiento exportable, manual
+  exportablePeso Decimal?  @db.Decimal(15, 2)
+  responsable    String?   @db.VarChar(100) // quien realiza y valida el análisis (texto; obligatorio en la ficha)
+  // Solo lotes de Café Seco (tabla 2.2), manuales y opcionales; pesos en la unidad de pesoRecibido
+  rendimiento      Decimal? @db.Decimal(7, 2)
+  cerezaSecaPct    Decimal? @db.Decimal(5, 2)
+  cerezaSecaPeso   Decimal? @db.Decimal(15, 2)
+  cascaraPct       Decimal? @db.Decimal(5, 2)
+  cascaraPeso      Decimal? @db.Decimal(15, 2)
+  granoPeladoPct   Decimal? @db.Decimal(5, 2)
+  granoPeladoPeso  Decimal? @db.Decimal(15, 2)
+  tazaLimpias      Int?
+  tazaDanio        Int?
+  descripcionDanio String?  @db.VarChar(100)
+  origen        String    @db.VarChar(20)
   referenciaTipo String?   @db.VarChar(50)
   referenciaID   Int?
   estado         String    @default("Disponible") @db.VarChar(20)
