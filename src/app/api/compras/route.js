@@ -4,6 +4,8 @@ import { ErrorNegocio, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventar
 import { validarFlete } from "@/lib/flete";
 import { aplicarAbono, bloquearDeudas, moduloDeDeuda, validarAbono } from "@/lib/abonoDeuda";
 import { hoyHonduras } from "@/lib/fechaDia";
+import { getEmpresa } from "@/lib/empresa";
+import { opcionActiva, OPCION_CAJA_COMPRAS } from "@/lib/empresa-cliente";
 import { avisarSaldo, salidaPorCompra, validarPagoCaja } from "@/lib/cajaCompra";
 import { getPermisos } from "@/lib/permisos";
 import { puedeEnModulo } from "@/lib/modulos";
@@ -71,6 +73,10 @@ export async function POST(request, req) {
       if (!puedeEnModulo(acc, moduloDeDeuda(tipoAbono), "crear")) {
         throw new ErrorNegocio("No tiene permiso para abonar a esta deuda.", 403);
       }
+    }
+    // el pago por caja chica solo existe si la empresa lo activó en sus opciones
+    if (pagoCaja && pagoCaja !== "NINGUNO" && !opcionActiva((await getEmpresa()).funciones, OPCION_CAJA_COMPRAS)) {
+      throw new ErrorNegocio("La empresa no tiene activado el pago por caja chica en las compras.", 403);
     }
     const pago = validarPagoCaja(pagoCaja, pagoMonto, compraTotal, abono);
     if (pago.modo !== "NINGUNO") {

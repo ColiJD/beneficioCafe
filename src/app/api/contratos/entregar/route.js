@@ -2,6 +2,12 @@ import prisma from "@/lib/prisma";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, bloquearContrato, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { aplicarAbono, bloquearDeudas, moduloDeDeuda, validarAbono } from "@/lib/abonoDeuda";
+import { avisarSaldo, guardarPendiente, salidaPorReferencia, validarPagoCaja } from "@/lib/cajaCompra";
+import { getPermisos } from "@/lib/permisos";
+import { puedeEnModulo } from "@/lib/modulos";
+import { getEmpresa } from "@/lib/empresa";
+import { opcionActiva, OPCION_CAJA_COMPRAS } from "@/lib/empresa-cliente";
 
 export async function POST(request) {
   // 🔹 Verificar rol usando el request correcto
@@ -23,6 +29,11 @@ export async function POST(request) {
       totalSacos,
       pesoBrutoLb,
       descripcion,
+      abono,
+      abonoTipo,
+      pagoCaja,
+      pagoMonto,
+      confirmarSinSaldo,
     } = await request.json();
 
     // 1️⃣ Obtener contrato
@@ -52,9 +63,22 @@ export async function POST(request) {
 
     const contratoCantidadQQ = Number(contrato.contratoCantidadQQ);
 
+    // Abono a deuda y pago por caja chica (opcionales): permisos y opción de la empresa
+    const quiereAbono = validarAbono(abono, abonoTipo, Number.MAX_SAFE_INTEGER);
+    const quiereCaja = pagoCaja && pagoCaja !== "NINGUNO";
+    const acc = quiereAbono.abono > 0 || quiereCaja ? await getPermisos(sessionOrResponse.user.id) : null;
+    if (quiereAbono.abono > 0 && !puedeEnModulo(acc, moduloDeDeuda(quiereAbono.tipo), "crear")) {
+      throw new ErrorNegocio("No tiene permiso para abonar a esta deuda.", 403);
+    }
+    if (quiereCaja) {
+      if (!opcionActiva((await getEmpresa()).funciones, OPCION_CAJA_COMPRAS)) throw new ErrorNegocio("La empresa no tiene activado el pago por caja chica.", 403);
+      if (!puedeEnModulo(acc, "caja-chica", "crear")) throw new ErrorNegocio("No tiene permiso para registrar en la caja chica.", 403);
+    }
+
     // 2️⃣ Transacción completa. El saldo se calcula dentro, con el contrato bloqueado:
     // dos entregas simultáneas del mismo contrato no pueden pasarse de lo pactado.
     const resultado = await prisma.$transaction(async (tx) => {
+      if (quiereAbono.abono > 0) await bloquearDeudas(tx, [contrato.contratoclienteID]);
       const totalEntregado = await bloquearContrato(tx, "contrato", contratoID);
       const saldoDisponible = contratoCantidadQQ - totalEntregado;
       const cantidadQQNum = truncarDosDecimalesSinRedondear(Number(cantidadQQ));
@@ -134,7 +158,19 @@ export async function POST(request) {
         },
       });
 
+      // abono a la deuda (no mueve efectivo) y pago por caja chica de lo que se le entrega al cliente
+      const totalLps = truncarDosDecimalesSinRedondear(Number(cantidadQQ) * Number(precioQQ)); // igual que el total que ve el usuario
+      const ab = validarAbono(abono, abonoTipo, totalLps);
+      if (ab.abono > 0) await aplicarAbono(tx, ab.tipo, contrato.contratoclienteID, ab.abono, { detalleID: detalleEntrega.detalleID });
+      const pago = validarPagoCaja(pagoCaja, pagoMonto, totalLps, ab.abono);
+      await avisarSaldo(tx, pago.pagado, confirmarSinSaldo === true);
+      const ref = { tipo: "ENTREGA", id: detalleEntrega.detalleID, clienteID: contrato.contratoclienteID };
+      await salidaPorReferencia(tx, ref, pago.pagado, sessionOrResponse.user.id);
+      await guardarPendiente(tx, "ENTREGA", detalleEntrega.detalleID, pago.pendiente);
+
       return {
+        abono: ab.abono,
+        pendiente: pago.pendiente,
         saldoAntesQQ: truncarDosDecimalesSinRedondear(saldoDisponible),
         cantidadEntregadaQQ: truncarDosDecimalesSinRedondear(
           Number(cantidadQQ),

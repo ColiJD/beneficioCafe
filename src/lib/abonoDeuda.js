@@ -11,6 +11,11 @@ const TIPOS = {
 // El vínculo es movimientos_*.compraId (con FK a compra); este texto solo es para que se lea en el historial de la deuda.
 export const marcaAbono = (compraId) => `Abono por compra #${compraId}`;
 
+// Qué operación hizo el abono: un número es una compra; también { liqID } (liquidación de depósito) o { detalleID } (entrega de contrato).
+// El objeto sirve tal cual como filtro y como datos del movimiento (columnas movimientos_*.compraId / liqID / detalleID).
+const refDe = (ref) => (typeof ref === "object" ? ref : { compraId: ref });
+const textoRef = (r) => (r.liqID ? `Abono por liquidación de depósito #${r.liqID}` : r.detalleID ? `Abono por entrega de contrato #${r.detalleID}` : marcaAbono(r.compraId));
+
 const config = (tipo) => {
   const t = TIPOS[tipo];
   if (!t) throw new ErrorNegocio("Tipo de deuda no válido para el abono");
@@ -63,8 +68,9 @@ async function actualizarEstado(tx, tipo, deudaId) {
 }
 
 /** Aplica el abono (FIFO) dentro de la transacción de la compra. Falla si no hay deuda o excede el capital pendiente. */
-export async function aplicarAbono(tx, tipo, clienteID, monto, compraId, fecha = new Date()) {
+export async function aplicarAbono(tx, tipo, clienteID, monto, ref, fecha = new Date()) {
   const t = config(tipo);
+  const r = refDe(ref);
   const abono = redondear(monto);
   const deudas = await deudasConCapital(tx, tipo, clienteID);
   if (!deudas.length) throw new ErrorNegocio("El cliente no tiene capital pendiente para abonar.");
@@ -75,30 +81,30 @@ export async function aplicarAbono(tx, tipo, clienteID, monto, compraId, fecha =
     if (resto <= 0) break;
     const aplicar = redondear(Math.min(resto, capital));
     await tx[t.movs].create({
-      data: { [t.fk]: d[t.id], fecha, tipo_movimiento: t.abono, monto: aplicar, interes: null, dias: null, descripcion: marcaAbono(compraId), compraId },
+      data: { [t.fk]: d[t.id], fecha, tipo_movimiento: t.abono, monto: aplicar, interes: null, dias: null, descripcion: textoRef(r), ...r },
     });
     await actualizarEstado(tx, tipo, d[t.id]);
     resto = redondear(resto - aplicar);
   }
 }
 
-/** Anula los abonos que hizo una compra (en préstamos y anticipos, por compraId) y recalcula el estado de cada deuda. */
-export async function anularAbonos(tx, compraId) {
+/** Anula los abonos que hizo una compra, liquidación o entrega (en préstamos y anticipos) y recalcula el estado de cada deuda. */
+export async function anularAbonos(tx, ref) {
   for (const tipo of Object.keys(TIPOS)) {
     const t = TIPOS[tipo];
-    const movs = await tx[t.movs].findMany({ where: { compraId, tipo_movimiento: t.abono } });
+    const movs = await tx[t.movs].findMany({ where: { ...refDe(ref), tipo_movimiento: t.abono } });
     for (const m of movs) await tx[t.movs].update({ where: { MovimientoId: m.MovimientoId }, data: { tipo_movimiento: "ANULADO" } });
     for (const id of new Set(movs.map((m) => m[t.fk]))) await actualizarEstado(tx, tipo, id);
   }
 }
 
-/** Abono vigente de una compra, leído de los movimientos enlazados: { abono, tipo } (tipo null si no abonó). */
-export async function abonoDeCompra(db, compraId) {
+/** Abono vigente de una compra, liquidación o entrega, leído de los movimientos enlazados: { abono, tipo } (tipo null si no abonó). */
+export async function abonoDeCompra(db, ref) {
   let abono = 0;
   let tipo = null;
   for (const k of Object.keys(TIPOS)) {
     const t = TIPOS[k];
-    const movs = await db[t.movs].findMany({ where: { compraId, tipo_movimiento: t.abono }, select: { monto: true } });
+    const movs = await db[t.movs].findMany({ where: { ...refDe(ref), tipo_movimiento: t.abono }, select: { monto: true } });
     const suma = redondear(movs.reduce((s, m) => s + Number(m.monto || 0), 0));
     if (suma > 0) {
       abono = redondear(abono + suma);

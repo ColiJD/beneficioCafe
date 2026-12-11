@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { message, Modal, Spin, Drawer, List, Button, Badge, Tooltip, Checkbox } from "antd";
 import useEmpresa from "@/components/useEmpresa";
-import { OPCION_DESCUENTO_PRIMERO, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
+import { OPCION_CAJA_COMPRAS, OPCION_DESCUENTO_PRIMERO, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
 import { obtenerClientesSelect, obtenerProductosSelect } from "@/lib/consultas";
@@ -87,6 +87,7 @@ export default function CompraForm({ compraId }) {
   const tipoAbono = abonoTipo?.value; // nunca preseleccionado: abonar es opcional
   const abonoNum = parseFloat(compraAbono) || 0;
   const { tieneOpcion } = useEmpresa();
+  const usaCaja = !compraId && tieneOpcion(OPCION_CAJA_COMPRAS); // el pago por caja chica solo se ofrece si la empresa lo activó (y al crear)
   const usaRebajaUva = tieneOpcion(OPCION_REBAJA_UVA); // la rebaja del Café Uva solo corre si la empresa la activó
   const [descuentoPrimero, setDescuentoPrimero] = useState(false); // solo se ofrece si la empresa activó la opción
   const usaDescuentoPrimero = tieneOpcion(OPCION_DESCUENTO_PRIMERO) && descuentoPrimero;
@@ -234,7 +235,7 @@ export default function CompraForm({ compraId }) {
       if (abonoNum > compraTotal) newErrors["Abonar a deuda (Lps)"] = "El abono no puede ser mayor que el pago por el café";
     }
 
-    if (!compraId) {
+    if (usaCaja) {
       const neto = Math.max(compraTotal - abonoNum, 0);
       if (!pagoModo) newErrors["Pago en caja chica"] = "Elija cómo se registra el pago";
       else if (pagoModo === "PARCIAL" && !(pagoMontoNum > 0 && pagoMontoNum < neto)) newErrors["Monto pagado hoy (Lps)"] = `Debe ser mayor que 0 y menor que L. ${neto.toFixed(2)}`;
@@ -266,7 +267,7 @@ export default function CompraForm({ compraId }) {
   const handleConfirmar = async (arg = {}) => {
     let forzar = arg.forzar === true;
     // Antes de guardar: si lo que sale de caja hoy es más que su saldo, se avisa y el usuario decide
-    const aPagar = compraId ? 0 : pagoModo === "TODO" ? Math.max(compraTotal - abonoNum, 0) : pagoModo === "PARCIAL" ? pagoMontoNum : 0;
+    const aPagar = !usaCaja ? 0 : pagoModo === "TODO" ? Math.max(compraTotal - abonoNum, 0) : pagoModo === "PARCIAL" ? pagoMontoNum : 0;
     if (aPagar > 0 && !forzar) {
       try {
         const r = await fetch("/api/caja-chica/saldo");
@@ -301,7 +302,7 @@ export default function CompraForm({ compraId }) {
       compraRebajaUva,
       // al editar, con los campos de abono visibles se manda siempre (0 = quitar el abono); sin ellos, el abono no se toca
       ...(opcionesDeuda.length > 0 && (compraId || abonoNum > 0) && { compraAbono: abonoNum, compraAbonoTipo: abonoNum > 0 ? tipoAbono : null }),
-      ...(!compraId && { confirmarSinSaldo: forzar === true, pagoCaja: pagoModo, pagoMonto: pagoModo === "PARCIAL" ? pagoMontoNum : undefined }),
+      ...(usaCaja && { confirmarSinSaldo: forzar === true, pagoCaja: pagoModo, pagoMonto: pagoModo === "PARCIAL" ? pagoMontoNum : undefined }),
       compraEn: compraEn || "Compra Directa",
       compraMovimiento: "Entrada",
       compraDescripcion,
@@ -532,7 +533,7 @@ export default function CompraForm({ compraId }) {
           },
         ]
       : []),
-    ...(!compraId
+    ...(usaCaja
       ? [
           {
             label: "Pago en caja chica",
@@ -608,7 +609,7 @@ export default function CompraForm({ compraId }) {
       tooltip: "Es el monto que registran los reportes de compras.",
       error: errors["Total"],
     },
-    ...(!compraId && pagoModo && pagoModo !== "NINGUNO"
+    ...(usaCaja && pagoModo && pagoModo !== "NINGUNO"
       ? [{
           label: pagoModo === "PENDIENTE" ? "Queda pendiente de pago (Lps)" : pagoModo === "PARCIAL" ? "Pendiente después del pago (Lps)" : "Sale de caja chica (Lps)",
           value: pagoModo === "TODO" ? Math.max(compraTotal - abonoNum, 0) : pagoModo === "PENDIENTE" ? Math.max(compraTotal - abonoNum, 0) : Math.max(compraTotal - abonoNum - pagoMontoNum, 0),

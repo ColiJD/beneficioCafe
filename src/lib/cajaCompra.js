@@ -51,48 +51,121 @@ export async function avisarSaldo(tx, monto, confirmado) {
   }
 }
 
-/** Salida de caja chica por lo que se le paga al cliente de esta compra. */
-export async function salidaPorCompra(tx, compra, monto, usuarioId, concepto = "Compra directa") {
+// A quién se le paga desde la caja chica: la compra directa, la liquidación de un depósito o la entrega de un contrato.
+// El movimiento de caja guarda compraId (compras) o referenciaTipo + referenciaID (las otras); lo que falta pagar vive en la propia operación.
+export const ETIQUETA_PAGO = { COMPRA: "compra directa", LIQDEPOSITO: "liquidación de depósito", ENTREGA: "entrega de contrato" };
+const CONCEPTO = { COMPRA: "Compra directa", LIQDEPOSITO: "Liquidación de depósito", ENTREGA: "Entrega de contrato" };
+const refCaja = (tipo, id) => (tipo === "COMPRA" ? { compraId: Number(id) } : { referenciaTipo: tipo, referenciaID: Number(id) });
+const tipoValido = (tipo) => {
+  if (!ETIQUETA_PAGO[tipo]) throw new ErrorNegocio("Tipo de pago no válido");
+  return tipo;
+};
+
+/** Salida de caja chica por lo que se le paga al cliente de esa operación. `ref` = { tipo, id, clienteID }. */
+export async function salidaPorReferencia(tx, ref, monto, usuarioId, concepto = CONCEPTO[ref.tipo]) {
   if (!(monto > 0)) return null;
   return tx.caja_chica.create({
     data: {
-      descripcion: `${concepto} #${compra.compraId} - ${await nombreCliente(tx, compra.clienteID)}`.slice(0, 255),
+      descripcion: `${concepto} #${ref.id} - ${await nombreCliente(tx, ref.clienteID)}`.slice(0, 255),
       monto,
       tipo: "Salida",
       usuarioId,
-      compraId: compra.compraId,
+      ...refCaja(ref.tipo, ref.id),
     },
   });
 }
 
-/** Paga (todo o una parte) lo que quedó pendiente de una compra: genera la salida de caja y baja el pendiente. */
-export async function pagarPendiente(tx, compraId, monto, usuarioId, confirmarSinSaldo = false) {
-  const [fila] = await tx.$queryRaw`SELECT compraId, clienteID, compraMovimiento, compraPendiente FROM compra WHERE compraId = ${Number(compraId)} FOR UPDATE`;
-  if (!fila) throw new ErrorNegocio("Compra no encontrada", 404);
-  const pendiente = redondear(fila.compraPendiente);
-  if (fila.compraMovimiento !== "Entrada" || !(pendiente > 0)) throw new ErrorNegocio("Esta compra no tiene pago pendiente");
+/** Salida de caja chica por lo que se le paga al cliente de esta compra. */
+export const salidaPorCompra = (tx, compra, monto, usuarioId, concepto = "Compra directa") =>
+  salidaPorReferencia(tx, { tipo: "COMPRA", id: compra.compraId, clienteID: compra.clienteID }, monto, usuarioId, concepto);
+
+/** Deja el pendiente de la operación en ese monto. */
+async function fijarPendiente(tx, tipo, id, monto) {
+  if (tipo === "COMPRA") await tx.$executeRaw`UPDATE compra SET compraPendiente = ${monto} WHERE compraId = ${Number(id)}`;
+  else if (tipo === "LIQDEPOSITO") await tx.$executeRaw`UPDATE liqdeposito SET liqPendiente = ${monto} WHERE liqID = ${Number(id)}`;
+  else await tx.$executeRaw`UPDATE detallecontrato SET pendiente = ${monto} WHERE detalleID = ${Number(id)}`;
+}
+
+/** Guarda lo que falta pagar de una operación recién creada (la compra ya lo recibe al crearse). */
+export const guardarPendiente = (tx, tipo, id, monto) => (monto > 0 ? fijarPendiente(tx, tipo, id, monto) : null);
+
+// Bloquea la operación y devuelve { id, clienteID, pendiente, vigente }.
+async function operacionPendiente(tx, tipo, id) {
+  const n = Number(id);
+  const [f] =
+    tipo === "COMPRA"
+      ? await tx.$queryRaw`SELECT compraId AS id, clienteID, compraPendiente AS pendiente, compraMovimiento = 'Entrada' AS vigente FROM compra WHERE compraId = ${n} FOR UPDATE`
+      : tipo === "LIQDEPOSITO"
+        ? await tx.$queryRaw`SELECT liqID AS id, liqclienteID AS clienteID, liqPendiente AS pendiente, liqMovimiento = 'Entrada' AS vigente FROM liqdeposito WHERE liqID = ${n} FOR UPDATE`
+        : await tx.$queryRaw`SELECT d.detalleID AS id, c.contratoclienteID AS clienteID, d.pendiente, d.tipoMovimiento = 'Entrada' AS vigente FROM detallecontrato d JOIN contrato c ON c.contratoID = d.contratoID WHERE d.detalleID = ${n} FOR UPDATE`;
+  return f;
+}
+
+/** Paga (todo o una parte) lo que quedó pendiente: genera la salida de caja y baja el pendiente. */
+export async function pagarPendiente(tx, tipo, id, monto, usuarioId, confirmarSinSaldo = false) {
+  tipoValido(tipo);
+  const fila = await operacionPendiente(tx, tipo, id);
+  if (!fila) throw new ErrorNegocio("Registro no encontrado", 404);
+  const pendiente = redondear(fila.pendiente);
+  if (!Number(fila.vigente) || !(pendiente > 0)) throw new ErrorNegocio(`Esta ${ETIQUETA_PAGO[tipo]} no tiene pago pendiente`);
   const pagar = monto === undefined || monto === null || monto === "" ? pendiente : redondear(monto);
   if (!(pagar > 0) || pagar > pendiente) throw new ErrorNegocio(`El pago debe ser mayor que 0 y no pasar de L. ${pendiente.toFixed(2)}`);
   await avisarSaldo(tx, pagar, confirmarSinSaldo);
-  const mov = await salidaPorCompra(tx, fila, pagar, usuarioId, "Pago pendiente de compra directa");
-  await tx.$executeRaw`UPDATE compra SET compraPendiente = ${redondear(pendiente - pagar)} WHERE compraId = ${Number(compraId)}`;
+  const mov = await salidaPorReferencia(tx, { tipo, id: fila.id, clienteID: fila.clienteID }, pagar, usuarioId, `Pago pendiente de ${ETIQUETA_PAGO[tipo]}`);
+  await fijarPendiente(tx, tipo, id, redondear(pendiente - pagar));
   return mov;
 }
 
-/** Al anular una compra: lo que ya salió de caja vuelve como Entrada (queda el historial) y el pendiente se cancela. */
-export async function revertirCajaDeCompra(tx, compraId, usuarioId) {
-  const [{ pagado }] = await tx.$queryRaw`SELECT COALESCE(SUM(monto), 0) pagado FROM caja_chica WHERE compraId = ${Number(compraId)} AND tipo = 'Salida' AND estado <> 'Anulado'`;
+/** Al anular la operación: lo que ya salió de caja vuelve como Entrada (queda el historial) y el pendiente se cancela. */
+export async function revertirCaja(tx, tipo, id, usuarioId) {
+  tipoValido(tipo);
+  const n = Number(id);
+  const [{ pagado }] =
+    tipo === "COMPRA"
+      ? await tx.$queryRaw`SELECT COALESCE(SUM(monto), 0) pagado FROM caja_chica WHERE compraId = ${n} AND tipo = 'Salida' AND estado <> 'Anulado'`
+      : await tx.$queryRaw`SELECT COALESCE(SUM(monto), 0) pagado FROM caja_chica WHERE referenciaTipo = ${tipo} AND referenciaID = ${n} AND tipo = 'Salida' AND estado <> 'Anulado'`;
   const monto = redondear(pagado);
   if (monto > 0) {
     await tx.caja_chica.create({
-      data: { descripcion: `Anulación de compra directa #${compraId}`, monto, tipo: "Entrada", usuarioId, compraId: Number(compraId) },
+      data: { descripcion: `Anulación de ${ETIQUETA_PAGO[tipo]} #${n}`, monto, tipo: "Entrada", usuarioId, ...refCaja(tipo, n) },
     });
   }
-  await tx.$executeRaw`UPDATE compra SET compraPendiente = 0 WHERE compraId = ${Number(compraId)}`;
+  await fijarPendiente(tx, tipo, n, 0);
+}
+export const revertirCajaDeCompra = (tx, compraId, usuarioId) => revertirCaja(tx, "COMPRA", compraId, usuarioId);
+
+/** ¿La operación ya tiene dinero de caja chica (pagado o pendiente)? Entonces no se cambian su total, abono ni cliente. */
+export async function tieneCaja(tx, id, tipo = "COMPRA") {
+  tipoValido(tipo);
+  const n = Number(id);
+  const [{ n: c }] =
+    tipo === "COMPRA"
+      ? await tx.$queryRaw`SELECT (SELECT COUNT(*) FROM caja_chica WHERE compraId = ${n}) + (SELECT COUNT(*) FROM compra WHERE compraId = ${n} AND compraPendiente > 0) n`
+      : tipo === "LIQDEPOSITO"
+        ? await tx.$queryRaw`SELECT (SELECT COUNT(*) FROM caja_chica WHERE referenciaTipo = 'LIQDEPOSITO' AND referenciaID = ${n}) + (SELECT COUNT(*) FROM liqdeposito WHERE liqID = ${n} AND liqPendiente > 0) n`
+        : await tx.$queryRaw`SELECT (SELECT COUNT(*) FROM caja_chica WHERE referenciaTipo = 'ENTREGA' AND referenciaID = ${n}) + (SELECT COUNT(*) FROM detallecontrato WHERE detalleID = ${n} AND pendiente > 0) n`;
+  return Number(c) > 0;
 }
 
-/** ¿La compra ya tiene dinero de caja chica (pagado o pendiente)? Entonces no se cambian su total, abono ni cliente. */
-export async function tieneCaja(tx, compraId) {
-  const [{ n }] = await tx.$queryRaw`SELECT (SELECT COUNT(*) FROM caja_chica WHERE compraId = ${Number(compraId)}) + (SELECT COUNT(*) FROM compra WHERE compraId = ${Number(compraId)} AND compraPendiente > 0) n`;
-  return Number(n) > 0;
+/** Todo lo que falta pagar desde la caja chica: compras, liquidaciones y entregas, de la más antigua a la más nueva. */
+export async function listarPendientes(db) {
+  const compras = await db.$queryRaw`
+    SELECT c.compraId AS id, c.compraFecha AS fecha, c.compraTotal AS total, c.compraPendiente AS pendiente,
+           TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente
+    FROM compra c LEFT JOIN cliente cl ON cl.clienteID = c.clienteID
+    WHERE c.compraMovimiento = 'Entrada' AND c.compraPendiente > 0`;
+  const liqs = await db.$queryRaw`
+    SELECT l.liqID AS id, l.liqFecha AS fecha, l.liqTotalLps AS total, l.liqPendiente AS pendiente,
+           TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente
+    FROM liqdeposito l LEFT JOIN cliente cl ON cl.clienteID = l.liqclienteID
+    WHERE l.liqMovimiento = 'Entrada' AND l.liqPendiente > 0`;
+  const entregas = await db.$queryRaw`
+    SELECT d.detalleID AS id, d.fecha AS fecha, ROUND(d.cantidadQQ * d.precioQQ, 2) AS total, d.pendiente AS pendiente,
+           TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente
+    FROM detallecontrato d JOIN contrato c ON c.contratoID = d.contratoID LEFT JOIN cliente cl ON cl.clienteID = c.contratoclienteID
+    WHERE d.tipoMovimiento = 'Entrada' AND d.pendiente > 0`;
+  const con = (tipo) => (f) => ({ tipo, id: Number(f.id), fecha: f.fecha, total: Number(f.total), pendiente: Number(f.pendiente), cliente: f.cliente });
+  return [...compras.map(con("COMPRA")), ...liqs.map(con("LIQDEPOSITO")), ...entregas.map(con("ENTREGA"))].sort(
+    (a, b) => new Date(a.fecha) - new Date(b.fecha) || a.id - b.id,
+  );
 }
