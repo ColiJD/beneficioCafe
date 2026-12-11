@@ -50,7 +50,7 @@ export default function CajaChicaPage() {
   const [drawerAbierto, setDrawerAbierto] = useState(false); // el formulario de movimientos vive en un drawer
   const [submitting, setSubmitting] = useState(false);
   const [filtroFecha, setFiltroFecha] = useState(dayjs());
-  const [filtroEstado, setFiltroEstado] = useState("todos"); // todos | normales | anulados
+  const [filtroEstado, setFiltroEstado] = useState("completados"); // todos | completados | anulados
   const [loading, setLoading] = useState(false);
 
   const [messageApi, contextHolder] = message.useMessage();
@@ -142,7 +142,7 @@ export default function CajaChicaPage() {
   // HOWEVER, if fetching 'all', we don't want to filter by 'filtroFecha' if 'filtroFecha' is null.
   // If 'filtroFecha' is set, we fetched that date, so filtering by it matches.
   const movimientosFiltrados = movimientos.filter((m) =>
-    filtroEstado === "anulados" ? m.estado === "Anulado" : filtroEstado === "normales" ? m.estado !== "Anulado" : true,
+    filtroEstado === "anulados" ? m.estado === "Anulado" : filtroEstado === "completados" ? m.estado !== "Anulado" : true,
   );
 
   // Calculate totals directly from filtered data
@@ -612,7 +612,7 @@ export default function CajaChicaPage() {
           onChange={setFiltroEstado}
           options={[
             { label: "Todos", value: "todos" },
-            { label: "Normales", value: "normales" },
+            { label: "Completados", value: "completados" },
             { label: "Anulados", value: "anulados" },
           ]}
         />
