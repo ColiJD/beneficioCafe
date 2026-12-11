@@ -17,8 +17,7 @@ export default function CajaChicaBalanceWidget({ collapsed }) {
       if (res.ok) {
         const data = await res.json();
 
-        let saldoInicial = 0;
-        let hasSaldoInicial = false;
+        let saldoInicial = 0; // si hay varios saldos iniciales en el día, todos suman (igual que la pantalla)
         let entradas = 0;
         let salidas = 0;
 
@@ -26,10 +25,7 @@ export default function CajaChicaBalanceWidget({ collapsed }) {
           if (mov.estado === "Anulado") return; // los anulados no cuentan
           const m = parseFloat(mov.monto);
           if (mov.tipo === "Saldo Inicial") {
-            if (!hasSaldoInicial) {
-              saldoInicial = m;
-              hasSaldoInicial = true;
-            }
+            saldoInicial += m;
           } else if (mov.tipo === "Entrada") {
             entradas += m;
           } else if (mov.tipo === "Salida") {

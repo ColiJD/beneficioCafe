@@ -3,6 +3,12 @@ import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
 
+// El día de caja empieza a las 6:00 UTC (medianoche en Honduras): devuelve el comienzo del día de caja que contiene a `f`.
+const inicioDelDia = (f) => {
+  const d = new Date(f.getTime() - 6 * 3600 * 1000);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + 6 * 3600 * 1000);
+};
+
 export async function GET(req) {
   // 🔹 Validar roles
   const sessionOrResponse = await checkRole(req, [
@@ -40,8 +46,12 @@ export async function GET(req) {
       let baseAmount = 0;
 
       if (lastSaldo) {
-        calculationStartDate = lastSaldo.fecha;
-        baseAmount = parseFloat(lastSaldo.monto);
+        // el saldo inicial de ese día son todos los saldos iniciales registrados en él (el automático y los manuales)
+        calculationStartDate = inicioDelDia(lastSaldo.fecha);
+        const delDia = await prisma.caja_chica.findMany({
+          where: { tipo: "Saldo Inicial", estado: { not: "Anulado" }, fecha: { gte: calculationStartDate, lt: startOfDay } },
+        });
+        baseAmount = delDia.reduce((a, s) => a + parseFloat(s.monto), 0);
       }
 
       const movementsObj = await prisma.caja_chica.findMany({
@@ -72,6 +82,7 @@ export async function GET(req) {
             lt: endOfDay,
           },
           tipo: "Saldo Inicial",
+          descripcion: { startsWith: "Saldo Inicial del Día" }, // solo el automático: un saldo manual no se sobrescribe
           estado: { not: "Anulado" },
         },
       });

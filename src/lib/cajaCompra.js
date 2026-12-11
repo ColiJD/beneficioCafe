@@ -24,12 +24,21 @@ async function nombreCliente(tx, clienteID) {
   return [c?.clienteNombre, c?.clienteApellido].filter(Boolean).join(" ");
 }
 
-/** Efectivo que hay en la caja chica: último saldo inicial más las entradas y salidas desde entonces (igual que el saldo que muestra la pantalla). */
+/**
+ * Efectivo que hay en la caja chica (misma regla que la pantalla): todos los saldos iniciales del día del último saldo
+ * inicial, más las entradas y salidas desde el comienzo de ese día (el día de caja empieza a las 6:00 UTC); sin anulados.
+ */
 export async function saldoCaja(tx) {
   const [r] = await tx.$queryRaw`
-    SELECT COALESCE((SELECT monto FROM caja_chica WHERE tipo = 'Saldo Inicial' AND estado <> 'Anulado' ORDER BY fecha DESC, id DESC LIMIT 1), 0)
-         + COALESCE((SELECT SUM(CASE tipo WHEN 'Entrada' THEN monto WHEN 'Salida' THEN -monto ELSE 0 END) FROM caja_chica
-                     WHERE tipo <> 'Saldo Inicial' AND estado <> 'Anulado' AND fecha >= COALESCE((SELECT fecha FROM caja_chica WHERE tipo = 'Saldo Inicial' AND estado <> 'Anulado' ORDER BY fecha DESC, id DESC LIMIT 1), '1970-01-01')), 0) AS saldo`;
+    SELECT COALESCE(SUM(CASE
+             WHEN c.tipo = 'Saldo Inicial' THEN IF(c.fecha < DATE_ADD(i.ini, INTERVAL 1 DAY), c.monto, 0)
+             WHEN c.tipo = 'Entrada' THEN c.monto
+             WHEN c.tipo = 'Salida' THEN -c.monto
+             ELSE 0 END), 0) AS saldo
+    FROM caja_chica c
+    JOIN (SELECT COALESCE(DATE_ADD(DATE(DATE_SUB(MAX(fecha), INTERVAL 6 HOUR)), INTERVAL 6 HOUR), '1970-01-01') AS ini
+          FROM caja_chica WHERE tipo = 'Saldo Inicial' AND estado <> 'Anulado') i
+    WHERE c.estado <> 'Anulado' AND c.fecha >= i.ini`;
   return redondear(r.saldo);
 }
 
