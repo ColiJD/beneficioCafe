@@ -3,6 +3,7 @@ import { checkRole, moduloDeCompra } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
 import { validarFlete } from "@/lib/flete";
 import { abonoDeCompra, anularAbonos, aplicarAbono, bloquearDeudas, moduloDeDeuda, validarAbono } from "@/lib/abonoDeuda";
+import { revertirCajaDeCompra, tieneCaja } from "@/lib/cajaCompra";
 import { getPermisos } from "@/lib/permisos";
 import { puedeEnModulo } from "@/lib/modulos";
 import {
@@ -49,8 +50,10 @@ export async function DELETE(req, { params }) {
       await tx.compra.update({ where: { compraId }, data: { compraMovimiento: "Anulado" } });
       // si la compra abonó a una deuda, esos movimientos (enlazados por compraId) se anulan con ella y la deuda vuelve a subir
       await anularAbonos(tx, compraId);
+      // lo que salió de la caja chica por esta compra vuelve como Entrada y el pago pendiente se cancela
+      await revertirCajaDeCompra(tx, compraId, sessionOrResponse.user.id, registro.compraMovimiento);
       return entrada;
-    });
+    }, TX_ESPERA);
 
     return Response.json({ message: `${esEntrada ? "Compra" : "Venta"} anulada correctamente` });
   } catch (error) {
@@ -114,6 +117,11 @@ export async function PUT(request, { params }) {
       const actual = await abonoDeCompra(tx, compraId);
       const clienteCambia = Number(clienteID) !== compraExistente.clienteID;
       let abonoFinal = actual;
+      // con dinero de caja chica ya registrado (pagado o pendiente), el total, el abono y el cliente no cambian: se anula y se registra de nuevo
+      const cambiaMonto = clienteCambia || Math.abs(Number(compraExistente.compraTotal) - Number(compraTotal)) > 0.004 || (cambiaAbono && quiere.abono !== actual.abono);
+      if (cambiaMonto && (await tieneCaja(tx, compraId))) {
+        throw new ErrorNegocio("Esta compra ya tiene pagos en la caja chica: no se puede cambiar el cliente, el total ni el abono. Anule la compra y regístrela de nuevo.");
+      }
       if (!cambiaAbono) {
         if (actual.abono > 0) {
           // el abono ya bajó la deuda de ESTE cliente: cambiarlo dejaría el abono en el cliente equivocado

@@ -1,6 +1,8 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { truncarDosDecimalesSinRedondear, oroDesdeLibras } from "@/lib/calculoCafe";
+import { anularAbonos } from "@/lib/abonoDeuda";
+import { revertirCaja, tieneCaja } from "@/lib/cajaCompra";
 import { ErrorNegocio, bloquearContrato, esAnulado, noAnulado, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 export async function DELETE(req, { params }) {
@@ -34,6 +36,10 @@ export async function DELETE(req, { params }) {
         data: { tipoMovimiento: "Anulado" },
       });
       if (anulada.count === 0) throw new ErrorNegocio("La entrega ya está anulada");
+
+      // los abonos a la deuda del comprador se anulan y lo que entró a caja sale como Salida
+      await anularAbonos(tx, { detalleSalidaID: detalleID });
+      await revertirCaja(tx, "ENTREGASALIDA", detalleID, sessionOrResponse.user.id);
 
       // 🔹 REVERSIÓN DE INVENTARIO (ANULACIÓN GLOBAL)
       // Devolver la cantidad al inventario global del producto del contrato.
@@ -93,7 +99,7 @@ export async function DELETE(req, { params }) {
           });
         }
       }
-    });
+    }, TX_ESPERA);
 
     return new Response(
       JSON.stringify({
@@ -267,6 +273,8 @@ export async function PUT(request, { params }) {
       const entrega = await tx.detalleContratoSalida.findUnique({ where: { detalleID } });
       if (esAnulado(entrega.tipoMovimiento))
         throw new ErrorNegocio("No se puede modificar una entrega anulada");
+      if (Number(entrega.cantidadQQ) !== cantidadNueva && (await tieneCaja(tx, detalleID, "ENTREGASALIDA")))
+        throw new ErrorNegocio("Esta entrega ya tiene movimientos en la caja chica; anúlela y regístrela de nuevo para cambiar la cantidad.");
 
       // El saldo excluye esta entrega, así que incluye lo que se "libera" al editarla
       const saldoVisible = truncarDosDecimalesSinRedondear(contratoCantidadQQ - totalEntregado);

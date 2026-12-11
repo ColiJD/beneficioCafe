@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { Prisma } from "@prisma/client";
+import { tieneCaja } from "@/lib/cajaCompra";
 import {
   ErrorNegocio,
   esAnulado,
@@ -49,6 +50,14 @@ export async function PUT(request, { params }) {
       }
       if (ventaExistente.compraMovimiento !== "Salida") {
         throw new ErrorNegocio("El registro no es una venta");
+      }
+
+      // con dinero en la caja chica (cobrado o por cobrar) no se cambia el comprador ni el total
+      if (
+        (Number(compradorID) !== Number(ventaExistente.compradorID) || totalCompra !== Number(ventaExistente.compraTotal)) &&
+        (await tieneCaja(tx, ventaId, "VENTA"))
+      ) {
+        throw new ErrorNegocio("Esta venta ya tiene movimientos en la caja chica; anúlela y regístrela de nuevo para cambiar el comprador o el total.");
       }
 
       const qqAnterior = parseFloat(ventaExistente.compraCantidadQQ);

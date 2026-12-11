@@ -21,9 +21,22 @@ export async function calcularPendientes(tx, compradorID, productoID, excluirLiq
       const liquidado = s.detalleliqsalida
         .filter((d) => !ANULADO.includes(d.movimiento) && d.liqSalidaID !== excluirLiqID)
         .reduce((acc, d) => acc + Number(d.cantidadQQ || 0), 0);
-      return { salidaID: s.salidaID, pendiente: redondear(Number(s.salidaCantidadQQ) - redondear(liquidado)) };
+      return { salidaID: s.salidaID, precio: Number(s.salidaPrecio), pendiente: redondear(Number(s.salidaCantidadQQ) - redondear(liquidado)) };
     })
     .filter((s) => s.pendiente > 0);
+}
+
+/** Valor en Lps de liquidar `cantidad` con el reparto FIFO: cada salida se valora a su propio precio. */
+export function valorFIFO(pendientes, cantidad) {
+  let resto = redondear(cantidad);
+  let total = 0;
+  for (const s of pendientes) {
+    if (resto <= 0) break;
+    const q = redondear(Math.min(s.pendiente, resto));
+    total += q * s.precio;
+    resto = redondear(resto - q);
+  }
+  return redondear(total);
 }
 
 /** Reparte `cantidad` entre las salidas pendientes (FIFO) y crea los detalles de la liquidación. */

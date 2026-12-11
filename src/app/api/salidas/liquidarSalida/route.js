@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { calcularPendientes, crearDetallesFIFO, redondear } from "@/lib/pendientesSalida";
-import { ErrorNegocio, pesoMov, respuestaError } from "@/lib/inventarioMov";
+import { calcularPendientes, crearDetallesFIFO, redondear, valorFIFO } from "@/lib/pendientesSalida";
+import { ErrorNegocio, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { bloquearDeudasComprador } from "@/lib/abonoDeuda";
+import { registrarCobro, revisarCobro } from "@/lib/cobroSalida";
 import { calcularCafeDesdeProducto } from "@/lib/calculoCafe";
 export async function POST(req) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA", "COLABORADORES"]);
@@ -45,7 +47,11 @@ export async function POST(req) {
 
     const roundToTwo = redondear;
 
+    // Abono a la deuda del comprador y cobro por caja chica (opcionales): permisos y opción de la empresa
+    const hayAbono = await revisarCobro(sessionOrResponse.user.id, body);
+
     const resultado = await prisma.$transaction(async (tx) => {
+      if (hayAbono) await bloquearDeudasComprador(tx, [compradorIdNum]); // lo primero: dos abonos simultáneos no pueden pasarse del capital
       let cantidad = roundToTwo(cantidadSolicitada);
 
       // ----------------------------
@@ -92,6 +98,7 @@ export async function POST(req) {
           liqMovimiento: "Salida",
           liqCantidadQQ: cantidad,
           liqDescripcion: descripcion || "",
+          liqTotalLps: valorFIFO(pendientes, cantidad), // cada salida a su precio
           compradorID: compradorIdNum, // Relación directa ahora
           productoID: productoIdNum,
           pesoBrutoLb: Number(pesoBrutoLb),
@@ -136,11 +143,14 @@ export async function POST(req) {
         },
       });
 
-      return liqSalida;
-    });
+      // abono a la deuda del comprador (no mueve efectivo) y cobro por caja chica del valor de la liquidación
+      const cobro = await registrarCobro(tx, { tipo: "LIQSALIDA", id: liqSalida.liqSalidaID, compradorID: compradorIdNum, total: Number(liqSalida.liqTotalLps), body, userId: sessionOrResponse.user.id });
+
+      return { ...liqSalida, ...cobro };
+    }, TX_ESPERA);
 
     return NextResponse.json(
-      { liqSalidaID: resultado.liqSalidaID },
+      { liqSalidaID: resultado.liqSalidaID, abono: resultado.abono, pendiente: resultado.pendiente },
       { status: 201 },
     );
   } catch (error) {

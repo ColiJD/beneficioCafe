@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { prisma, conciliacionInventario } from "../setup/db.mjs";
 import { usuarioConPermisos, borrarUsuariosDePrueba, borrarCompras, saldo } from "./helpers.mjs";
 
-let op, cli, comp, prodA, prodB, saldosAntes, ultimoMov;
+let op, cli, comp, prodA, prodB, saldosAntes, lbAntes, lbPorQQ, ultimoMov;
 const comprasCreadas = [];
 
 before(async () => {
@@ -21,6 +21,9 @@ before(async () => {
   prodA = invs[0].productoID; // el de más saldo
   prodB = invs.find((i) => i.productoID !== prodA).productoID;
   saldosAntes = Object.fromEntries(invs.map((i) => [i.productoID, Number(i.cantidadQQ)]));
+  lbAntes = Object.fromEntries(invs.map((i) => [i.productoID, Number(i.pesoBrutoLb)]));
+  // libras por quintal del inventario real: las ventas de prueba mandan libras proporcionales para no depender de la estimación
+  lbPorQQ = Number(invs[0].pesoBrutoLb) / Number(invs[0].cantidadQQ);
   ultimoMov = (await prisma.movimientoinventario.aggregate({ _max: { movimientoID: true } }))._max.movimientoID;
 });
 
@@ -31,7 +34,7 @@ after(async () => {
   });
   // Si alguna prueba falló a medias, se deja el saldo como estaba.
   for (const [productoID, cantidadQQ] of Object.entries(saldosAntes))
-    await prisma.inventariocliente.update({ where: { productoID: Number(productoID) }, data: { cantidadQQ } });
+    await prisma.inventariocliente.update({ where: { productoID: Number(productoID) }, data: { cantidadQQ, pesoBrutoLb: lbAntes[productoID] } });
   await borrarUsuariosDePrueba();
   await prisma.$disconnect();
 });
@@ -43,6 +46,7 @@ const compra = (qq) => ({
 });
 const venta = (qq) => ({
   compradorID: comp.compradorId, compraTipoCafe: prodA, compraCantidadQQ: qq, compraTotalSacos: 0,
+  compraPesoBrutoLb: +(qq * lbPorQQ).toFixed(2),
   compraPrecioQQ: 100, compraTotal: qq * 100, compraDescripcion: "QA prueba automática", compraMovimiento: "Salida",
 });
 

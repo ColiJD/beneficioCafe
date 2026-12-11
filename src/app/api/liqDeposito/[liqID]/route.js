@@ -1,7 +1,9 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
-import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { anularAbonos } from "@/lib/abonoDeuda";
+import { revertirCaja } from "@/lib/cajaCompra";
 
 export async function DELETE(request, context) {
   // ✅ Verificar permisos
@@ -57,7 +59,11 @@ export async function DELETE(request, context) {
           data: { estado: "Pendiente" },
         });
       }
-    });
+
+      // los abonos que hizo la liquidación se anulan (la deuda vuelve a subir) y lo que salió de caja vuelve como Entrada
+      await anularAbonos(tx, { liqID: id });
+      await revertirCaja(tx, "LIQDEPOSITO", id, sessionOrResponse.user.id);
+    }, TX_ESPERA);
 
     return NextResponse.json(
       {

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { message, Spin } from "antd";
 import useOperacionesRapidas from "@/components/OperacionesRapidas";
+import usePagoCliente from "@/components/usePagoCliente";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
 import { obtenerProductosSelect, obtenerSelectData } from "@/lib/consultas";
@@ -146,6 +147,9 @@ export default function VentaForm({ compraId }) {
 
   // 🔹 Cargar compradores y productos
   const ops = useOperacionesRapidas(comprador, { tipoPersona: "comprador" });
+  // Abono a la deuda del comprador y cobro por la caja chica (solo al registrar la venta)
+  const pago = usePagoCliente({ compradorID: compraId ? undefined : comprador?.value, total: Number(ventaTotal) || 0, recarga: ops.recarga });
+  const camposVenta = [...fields.slice(0, -1), ...pago.campos, fields[fields.length - 1], ...pago.resumen];
 
   useEffect(() => {
     async function cargarDatos() {
@@ -236,7 +240,8 @@ export default function VentaForm({ compraId }) {
   };
 
   const handleRegistrarClick = () => {
-    if (validarDatos()) setPreviewVisible(true);
+    const datosOk = validarDatos();
+    if (pago.validar() && datosOk) setPreviewVisible(true);
   };
 
   // 🔹 Confirmación de venta
@@ -263,19 +268,23 @@ export default function VentaForm({ compraId }) {
       // 🔹 Enviar datos al servidor
       const url = compraId ? `/api/Venta/${compraId}` : "/api/Venta/";
       const method = compraId ? "PUT" : "POST";
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      //
-
-      const result = await res.json();
+      const guardar = async (extra) => {
+        const res = await fetch(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...data, ...extra }),
+        });
+        return { ok: res.ok, data: await res.json().catch(() => ({})) };
+      };
+      const r = compraId ? await guardar({}) : await pago.ejecutar(guardar);
+      if (!r) return; // el usuario canceló
+      const result = r.data;
 
       // 🔹 Validar respuesta
 
-      if (!res.ok)
+      if (!r.ok)
         throw new Error(result.error || "Error al procesar la venta");
+      pago.limpiar();
 
       messageApi.success(
         compraId
@@ -442,12 +451,13 @@ export default function VentaForm({ compraId }) {
         ) : (
           <>
             {ops.modales}
+            {pago.modalCtx}
         <Formulario
           extra={ops.barra}
               title={
                 compraId ? "Editar Venta Directa" : "Registrar Venta Directa"
               }
-              fields={fields}
+              fields={camposVenta}
               onSubmit={handleRegistrarClick}
               submitting={submitting}
               button={{ accion: compraId ? "editar" : "crear",
@@ -462,7 +472,7 @@ export default function VentaForm({ compraId }) {
               onCancel={() => setPreviewVisible(false)}
               onConfirm={handleConfirmar}
               confirmLoading={submitting}
-              fields={fields.map((f) => ({
+              fields={camposVenta.map((f) => ({
                 label: f.label,
                 sinRedondeo: f.sinRedondeo,
                 value:

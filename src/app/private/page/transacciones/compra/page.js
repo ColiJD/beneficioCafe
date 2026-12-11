@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { message, Spin, Drawer, List, Button, Badge, Tooltip, Checkbox } from "antd";
+import { message, Modal, Spin, Drawer, List, Button, Badge, Tooltip, Checkbox } from "antd";
 import useEmpresa from "@/components/useEmpresa";
-import { OPCION_DESCUENTO_PRIMERO, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
+import { OPCION_CAJA_COMPRAS, OPCION_DESCUENTO_PRIMERO, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
 import { obtenerClientesSelect, obtenerProductosSelect } from "@/lib/consultas";
@@ -69,6 +69,11 @@ export default function CompraForm({ compraId }) {
   const [abonoTipo, setAbonoTipo] = useState(null);
   // Al editar: el abono que la compra ya tiene (se anula y se reemplaza por el nuevo) cuenta como capital disponible
   const [abonoActual, setAbonoActual] = useState({ abono: 0, tipo: null });
+  // Caja chica: al registrar la compra se decide si se paga todo, una parte, o queda pendiente (solo al crear)
+  const [pagoCaja, setPagoCaja] = useState(null);
+  const [pagoMonto, setPagoMonto] = useState("");
+  const pagoModo = pagoCaja?.value;
+  const pagoMontoNum = parseFloat(pagoMonto) || 0;
   const clienteOriginal = useRef(null);
   const mismoCliente = !!compraId && cliente?.value === clienteOriginal.current;
   const disponible = {
@@ -82,6 +87,7 @@ export default function CompraForm({ compraId }) {
   const tipoAbono = abonoTipo?.value; // nunca preseleccionado: abonar es opcional
   const abonoNum = parseFloat(compraAbono) || 0;
   const { tieneOpcion } = useEmpresa();
+  const usaCaja = !compraId && tieneOpcion(OPCION_CAJA_COMPRAS); // el pago por caja chica solo se ofrece si la empresa lo activó (y al crear)
   const usaRebajaUva = tieneOpcion(OPCION_REBAJA_UVA); // la rebaja del Café Uva solo corre si la empresa la activó
   const [descuentoPrimero, setDescuentoPrimero] = useState(false); // solo se ofrece si la empresa activó la opción
   const usaDescuentoPrimero = tieneOpcion(OPCION_DESCUENTO_PRIMERO) && descuentoPrimero;
@@ -91,6 +97,7 @@ export default function CompraForm({ compraId }) {
   const [submitting, setSubmitting] = useState(false);
 
   const [messageApi, contextHolder] = message.useMessage();
+  const [modalApi, modalCtx] = Modal.useModal(); // aviso de saldo: con el hook se dibuja encima de la vista previa
 
   useEffect(() => {
     async function cargarNotificaciones() {
@@ -228,6 +235,12 @@ export default function CompraForm({ compraId }) {
       if (abonoNum > compraTotal) newErrors["Abonar a deuda (Lps)"] = "El abono no puede ser mayor que el pago por el café";
     }
 
+    if (usaCaja) {
+      const neto = Math.max(compraTotal - abonoNum, 0);
+      if (!pagoModo) newErrors["Pago en caja chica"] = "Elija cómo se registra el pago";
+      else if (pagoModo === "PARCIAL" && !(pagoMontoNum > 0 && pagoMontoNum < neto)) newErrors["Monto pagado hoy (Lps)"] = `Debe ser mayor que 0 y menor que L. ${neto.toFixed(2)}`;
+    }
+
     setErrors(newErrors);
 
     if (Object.keys(newErrors).length > 0) {
@@ -237,7 +250,35 @@ export default function CompraForm({ compraId }) {
     return true;
   };
 
-  const handleConfirmar = async () => {
+  // Aviso por encima de la vista previa (zIndex alto): responde true si el usuario decide seguir con la caja en negativo.
+  const preguntarSaldo = (saldo, monto) =>
+    new Promise((resolve) =>
+      modalApi.confirm({
+        zIndex: 2000,
+        title: "Saldo insuficiente en la caja chica",
+        content: `La caja chica tiene L. ${formatoLps(saldo)} y este pago es de L. ${formatoLps(monto)}. ¿Desea continuar de todos modos? La caja quedará en negativo.`,
+        okText: "Continuar",
+        cancelText: "Cancelar",
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+      }),
+    );
+
+  const handleConfirmar = async (arg = {}) => {
+    let forzar = arg.forzar === true;
+    // Antes de guardar: si lo que sale de caja hoy es más que su saldo, se avisa y el usuario decide
+    const aPagar = !usaCaja ? 0 : pagoModo === "TODO" ? Math.max(compraTotal - abonoNum, 0) : pagoModo === "PARCIAL" ? pagoMontoNum : 0;
+    if (aPagar > 0 && !forzar) {
+      try {
+        const r = await fetch("/api/caja-chica/saldo");
+        const { saldo } = r.ok ? await r.json() : {};
+        if (saldo !== undefined && aPagar > saldo) {
+          if (!(await preguntarSaldo(saldo, aPagar))) return;
+          forzar = true;
+        }
+      } catch {} // si no se pudo consultar, el servidor vuelve a validar al guardar
+    }
+
     setSubmitting(true);
 
     const data = {
@@ -261,6 +302,7 @@ export default function CompraForm({ compraId }) {
       compraRebajaUva,
       // al editar, con los campos de abono visibles se manda siempre (0 = quitar el abono); sin ellos, el abono no se toca
       ...(opcionesDeuda.length > 0 && (compraId || abonoNum > 0) && { compraAbono: abonoNum, compraAbonoTipo: abonoNum > 0 ? tipoAbono : null }),
+      ...(usaCaja && { confirmarSinSaldo: forzar === true, pagoCaja: pagoModo, pagoMonto: pagoModo === "PARCIAL" ? pagoMontoNum : undefined }),
       compraEn: compraEn || "Compra Directa",
       compraMovimiento: "Entrada",
       compraDescripcion,
@@ -277,8 +319,14 @@ export default function CompraForm({ compraId }) {
       });
 
       const result = await res.json();
-      if (!res.ok)
+      if (!res.ok) {
+        // la caja no alcanza para el pago: se avisa y el usuario decide si sigue (la compra no se guardó)
+        if (result.saldoInsuficiente) {
+          if (await preguntarSaldo(result.saldo, result.monto)) return handleConfirmar({ forzar: true });
+          return;
+        }
         throw new Error(result.error || "Error al procesar la compra");
+      }
 
       messageApi.success(
         compraId
@@ -287,6 +335,7 @@ export default function CompraForm({ compraId }) {
       );
 
       setPreviewVisible(false);
+      window.dispatchEvent(new Event("caja-chica-updated")); // el saldo de la caja cambia al instante
 
       // 🔹 Loading mientras se genera PDF
       messageApi.open({
@@ -355,6 +404,8 @@ export default function CompraForm({ compraId }) {
         setErrors,
       });
       setCompraPorcDano(0);
+      setPagoCaja(null);
+      setPagoMonto("");
     } catch (err) {
       console.error(err);
       messageApi.error("Error enviando datos al servidor");
@@ -482,6 +533,28 @@ export default function CompraForm({ compraId }) {
           },
         ]
       : []),
+    ...(usaCaja
+      ? [
+          {
+            label: "Pago en caja chica",
+            value: pagoCaja,
+            setter: setPagoCaja,
+            type: "select",
+            required: true,
+            options: [
+              { value: "TODO", label: "Registrar pago completo" },
+              { value: "PARCIAL", label: "Pago parcial (el resto queda pendiente)" },
+              { value: "PENDIENTE", label: "Pago pendiente (no sale dinero hoy)" },
+              { value: "NINGUNO", label: "No registrar en caja chica" },
+            ],
+            error: errors["Pago en caja chica"],
+            tooltip: "Lo que se le paga al cliente (total menos el abono a su deuda) sale de la caja chica. Lo pendiente se paga después desde Caja chica.",
+          },
+          ...(pagoModo === "PARCIAL"
+            ? [{ label: "Monto pagado hoy (Lps)", value: pagoMonto, setter: setPagoMonto, type: "Float", error: errors["Monto pagado hoy (Lps)"] }]
+            : []),
+        ]
+      : []),
     {
       label: "Descripción",
       value: compraDescripcion,
@@ -536,6 +609,13 @@ export default function CompraForm({ compraId }) {
       tooltip: "Es el monto que registran los reportes de compras.",
       error: errors["Total"],
     },
+    ...(usaCaja && pagoModo && pagoModo !== "NINGUNO"
+      ? [{
+          label: pagoModo === "PENDIENTE" ? "Queda pendiente de pago (Lps)" : pagoModo === "PARCIAL" ? "Pendiente después del pago (Lps)" : "Sale de caja chica (Lps)",
+          value: pagoModo === "TODO" ? Math.max(compraTotal - abonoNum, 0) : pagoModo === "PENDIENTE" ? Math.max(compraTotal - abonoNum, 0) : Math.max(compraTotal - abonoNum - pagoMontoNum, 0),
+          setter: () => {}, type: "Float", readOnly: true, enResumen: true, soloResumen: true,
+        }]
+      : []),
     ...(abonoNum > 0
       ? [
           { label: "Abono a deuda", value: abonoNum, setter: () => {}, type: "Float", readOnly: true, enResumen: true, soloResumen: true, resta: true },
@@ -627,6 +707,7 @@ export default function CompraForm({ compraId }) {
       /> */}
       <>
         {contextHolder}
+        {modalCtx}
         {loadingDatos || loadingCompra ? (
           <div
             style={{

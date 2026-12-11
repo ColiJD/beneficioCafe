@@ -1,7 +1,9 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { Prisma } from "@prisma/client";
-import { moverInventario, pesoMov, respuestaError } from "@/lib/inventarioMov";
+import { moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { bloquearDeudasComprador } from "@/lib/abonoDeuda";
+import { registrarCobro, revisarCobro } from "@/lib/cobroSalida";
 export async function POST(request) {
   // 1️⃣ Verificar roles
   const sessionOrResponse = await checkRole(request, [
@@ -61,8 +63,12 @@ export async function POST(request) {
       );
     }
 
+    // Abono a la deuda del comprador y cobro por caja chica (opcionales): permisos y opción de la empresa
+    const hayAbono = await revisarCobro(sessionOrResponse.user.id, body);
+
     // 5️⃣ Ejecutar todo dentro de una transacción
     const resultado = await prisma.$transaction(async (tx) => {
+      if (hayAbono) await bloquearDeudasComprador(tx, [compradorID]); // lo primero: dos abonos simultáneos no pueden pasarse del capital
       // 5a️⃣ Registrar la venta
       const registro = await tx.compra.create({
         data: {
@@ -97,8 +103,10 @@ export async function POST(request) {
         },
       });
 
-      return registro;
-    });
+      // 5d️⃣ Abono a la deuda (no mueve efectivo) y cobro por caja chica de lo que paga el comprador
+      const cobro = await registrarCobro(tx, { tipo: "VENTA", id: registro.compraId, compradorID: Number(compradorID), total: totalCompra, body, userId: sessionOrResponse.user.id });
+      return { ...registro, ...cobro };
+    }, TX_ESPERA);
 
     return new Response(JSON.stringify(resultado), { status: 201 });
   } catch (error) {

@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { calcularCafeDesdeProducto } from "@/lib/calculoCafe";
+import { hoyHonduras } from "@/lib/fechaDia";
 import { ErrorNegocio, redondear, moverInventario, TX_ESPERA } from "@/lib/inventarioMov";
 
 // Servicio de secado a clientes. Flujo: Recibido → Seco → Pagado (solo servicio) | Vendido (se le compra café).
@@ -176,13 +177,11 @@ export async function vender(id, body, usuarioId) {
     const neto = redondear(total - cobro);
     const pago = repartir(body, neto); // cómo se le paga al cliente el neto (compra menos secado)
     const sacos = redondear(Number(s.sacosSalida ?? 0) * (qq / disponible));
-    const hoy = new Date();
-
     // shortcut: replica la creación de compra de /api/compras (POST) para hacerla en la misma transacción;
     //           si esa ruta cambia, revisar aquí también.
     const compra = await tx.compra.create({
       data: {
-        clienteID: s.clienteID, compraFecha: new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())),
+        clienteID: s.clienteID, compraFecha: hoyHonduras(),
         compraTipoDocumento: "Servicio de secado", compraMovimiento: "Entrada", compraTipoCafe: s.productoSecoID,
         compraPrecioQQ: precio, compraCantidadQQ: qq, compraTotal: total, compraTotalSacos: sacos,
         compraRetencio: redondear(qq * 0.96), compraEn: "Servicio de secado",

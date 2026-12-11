@@ -9,8 +9,14 @@ import {
   Table,
   DatePicker,
   Spin,
+  Modal,
+  InputNumber,
+  Drawer,
+  Segmented,
 } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
+import { fechaDia } from "@/lib/fechaDia";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
 import {
@@ -24,6 +30,14 @@ import { BotonEditar, BotonEliminar } from "@/components/BotonesAccion";
 import ProtectedButton from "@/components/ProtectedButton";
 import EstadisticasCards from "@/components/ReportesElement/DatosEstadisticos";
 
+const ETIQUETA = {
+  COMPRA: "Compra directa",
+  LIQDEPOSITO: "Liquidación de depósito",
+  ENTREGA: "Entrega de contrato",
+  VENTA: "Venta directa",
+  LIQSALIDA: "Liquidación de salida",
+  ENTREGASALIDA: "Entrega de contrato de salida",
+};
 export default function CajaChicaPage() {
   const [movimientos, setMovimientos] = useState([]);
   const [selectedMovimiento, setSelectedMovimiento] = useState(null);
@@ -33,11 +47,14 @@ export default function CajaChicaPage() {
   const [tipo, setTipo] = useState({ label: "Salida", value: "Salida" });
   const [errors, setErrors] = useState({});
   const [previewVisible, setPreviewVisible] = useState(false);
+  const [drawerAbierto, setDrawerAbierto] = useState(false); // el formulario de movimientos vive en un drawer
   const [submitting, setSubmitting] = useState(false);
   const [filtroFecha, setFiltroFecha] = useState(dayjs());
+  const [filtroEstado, setFiltroEstado] = useState("completados"); // todos | completados | anulados
   const [loading, setLoading] = useState(false);
 
   const [messageApi, contextHolder] = message.useMessage();
+  const [modalApi, modalCtx] = Modal.useModal();
   const messageApiRef = useRef(messageApi);
 
   const cargarMovimientos = async (fecha) => {
@@ -64,8 +81,57 @@ export default function CajaChicaPage() {
     }
   };
 
+  // Compras con pago pendiente: se pagan desde aquí y el pago sale de la caja de hoy
+  const [pendientes, setPendientes] = useState([]);
+  const [pagando, setPagando] = useState(null); // { tipo, id, cliente, pendiente, cobrar }
+  const [montoPago, setMontoPago] = useState(0);
+
+  const cargarPendientes = async () => {
+    try {
+      const res = await fetch("/api/caja-chica/pendientes");
+      if (res.ok) setPendientes(await res.json());
+      else messageApiRef.current.error("No se pudieron cargar los pagos pendientes");
+    } catch {
+      messageApiRef.current.error("No se pudieron cargar los pagos pendientes");
+    }
+  };
+
+  const pagarPendiente = async (forzar = false) => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/caja-chica/pendientes/${pagando.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tipo: pagando.tipo, monto: montoPago, confirmarSinSaldo: forzar }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        if (err.saldoInsuficiente) {
+          return modalApi.confirm({
+            zIndex: 2000,
+            title: "Saldo insuficiente en la caja chica",
+            content: `La caja chica tiene L. ${formatNumber(err.saldo)} y este pago es de L. ${formatNumber(err.monto)}. ¿Desea continuar de todos modos? La caja quedará en negativo.`,
+            okText: "Continuar",
+            cancelText: "Cancelar",
+            onOk: () => pagarPendiente(true),
+          });
+        }
+        return messageApiRef.current.error(err.error || "Error al registrar el pago");
+      }
+      messageApiRef.current.success("Pago registrado en la caja chica");
+      setPagando(null);
+      await Promise.all([cargarMovimientos(), cargarPendientes()]);
+      window.dispatchEvent(new Event("caja-chica-updated"));
+    } catch {
+      messageApiRef.current.error("Error de red o servidor");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   useEffect(() => {
     cargarMovimientos();
+    cargarPendientes();
   }, []);
 
   // Derived state for filtered movements
@@ -75,11 +141,14 @@ export default function CajaChicaPage() {
   // The client side filter is redundant if the server is doing it, but harmless.
   // HOWEVER, if fetching 'all', we don't want to filter by 'filtroFecha' if 'filtroFecha' is null.
   // If 'filtroFecha' is set, we fetched that date, so filtering by it matches.
-  const movimientosFiltrados = movimientos;
+  const movimientosFiltrados = movimientos.filter((m) =>
+    filtroEstado === "anulados" ? m.estado === "Anulado" : filtroEstado === "completados" ? m.estado !== "Anulado" : true,
+  );
 
   // Calculate totals directly from filtered data
-  const totales = movimientosFiltrados.reduce(
+  const totales = movimientos.reduce(
     (acc, mov) => {
+      if (mov.estado === "Anulado") return acc; // los anulados se muestran pero no suman
       const m = parseFloat(mov.monto);
       const movDate = dayjs(mov.fecha).format("YYYY-MM-DD");
 
@@ -237,7 +306,7 @@ export default function CajaChicaPage() {
         setTipo({ label: "Salida", value: "Salida" });
         setErrors({});
         setSelectedMovimiento(null);
-        setSelectedMovimiento(null);
+        setDrawerAbierto(false);
         await cargarMovimientos();
         // Notificar al widget
         window.dispatchEvent(new Event("caja-chica-updated"));
@@ -266,18 +335,25 @@ export default function CajaChicaPage() {
       (o) => o.value.toLowerCase() === mov.tipo.trim().toLowerCase(),
     );
     setTipo(opcion || { label: "Salida", value: "Salida" });
-    messageApiRef.current.info("Modo edición activado");
+    setDrawerAbierto(true);
+  };
+
+  const cerrarDrawer = () => {
+    setDrawerAbierto(false);
+    setDescripcion(""); // limpia el formulario y sale del modo edición
   };
 
   const handleDelete = async (id) => {
     try {
       const res = await fetch(`/api/caja-chica/${id}`, { method: "DELETE" });
       if (res.ok) {
-        messageApiRef.current.success("Movimiento eliminado");
+        messageApiRef.current.success("Movimiento anulado");
         await cargarMovimientos();
         window.dispatchEvent(new Event("caja-chica-updated"));
       } else {
-        messageApiRef.current.error("Error al eliminar");
+        // el servidor explica por qué no se puede y qué hacer
+        const err = await res.json().catch(() => ({}));
+        messageApiRef.current.error({ content: err.error || "No se pudo anular el movimiento", duration: 8 });
       }
     } catch {
       messageApiRef.current.error("Error de red o servidor");
@@ -290,7 +366,16 @@ export default function CajaChicaPage() {
       dataIndex: "fecha",
       render: (f) => dayjs(f).format("DD/MM/YYYY"),
     },
-    { title: "Descripción", dataIndex: "descripcion" },
+    {
+      title: "Descripción",
+      dataIndex: "descripcion",
+      render: (d, r) => (r.estado === "Anulado" ? <span style={{ textDecoration: "line-through", opacity: 0.6 }}>{d}</span> : d),
+    },
+    {
+      title: "Estado",
+      dataIndex: "estado",
+      render: (e) => (e === "Anulado" ? <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-200 text-gray-700">Anulado</span> : "Activo"),
+    },
     {
       title: "Tipo",
       dataIndex: "tipo",
@@ -314,14 +399,16 @@ export default function CajaChicaPage() {
       align: "right",
       render: (m) => `L. ${formatNumber(m)}`,
     },
+    { title: "Registró", dataIndex: ["users", "userName"], render: (u) => u || "—" },
     {
       title: "Acciones",
       key: "acciones",
-      render: (_, record) => (
+      render: (_, record) => record.estado === "Anulado" ? null : (
         <Space size="small">
           <BotonEditar onClick={() => handleEdit(record)} />
           <ProtectedButton accion="eliminar"><Popconfirm
-            title="¿Eliminar movimiento?"
+            title="¿Anular movimiento?"
+            description="Queda en la tabla como Anulado y deja de contar en el saldo."
             okText="Sí"
             cancelText="No"
             onConfirm={() => handleDelete(record.id)}
@@ -359,9 +446,16 @@ export default function CajaChicaPage() {
   return (
     <ProtectedPage allowedRoles={["ADMIN", "GERENCIA", "COLABORADORES"]}>
       {contextHolder}
+      {modalCtx}
 
-      {/* Formulario */}
-      <div className="mb-6">
+      {/* Formulario en drawer */}
+      <Drawer
+        open={drawerAbierto}
+        onClose={cerrarDrawer}
+        width={520}
+        title={selectedMovimiento ? "Editar movimiento" : "Nuevo movimiento"}
+        destroyOnHidden
+      >
         <Formulario
           title={
             selectedMovimiento ? "Editar Movimiento" : "Registrar Movimiento"
@@ -375,7 +469,7 @@ export default function CajaChicaPage() {
             type: "primary",
           }}
         />
-      </div>
+      </Drawer>
 
       {/* Modal */}
       <PreviewModal
@@ -397,6 +491,11 @@ export default function CajaChicaPage() {
 
       {/* Filtro por fecha */}
       <div className="mb-4 flex items-center gap-2">
+        <ProtectedButton accion="crear">
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setDrawerAbierto(true)}>
+            Nuevo movimiento
+          </Button>
+        </ProtectedButton>
         <DatePicker
           value={filtroFecha}
           onChange={(date) => {
@@ -451,8 +550,72 @@ export default function CajaChicaPage() {
         </Popconfirm></ProtectedButton>
       </div>
 
+      {/* Pagos pendientes: compras directas, liquidaciones de depósito y entregas de contrato */}
+      {pendientes.length > 0 && (
+        <div className="mb-6">
+          <h3 className="mb-2 font-semibold">Pagos y cobros pendientes ({pendientes.length})</h3>
+          <Table
+            dataSource={pendientes}
+            rowKey={(r) => `${r.tipo}-${r.id}`}
+            bordered
+            size="small"
+            pagination={false}
+            scroll={{ x: "max-content" }}
+            columns={[
+              { title: "Operación", render: (_, r) => `${ETIQUETA[r.tipo]} #${r.id}` },
+              // las compras guardan el día a medianoche UTC; liquidaciones y entregas, la hora real
+              { title: "Fecha", dataIndex: "fecha", render: (f, r) => (r.tipo === "COMPRA" ? fechaDia(f) : new Date(f).toLocaleDateString("es-HN", { timeZone: "America/Tegucigalpa" })) },
+              { title: "Cliente / Comprador", dataIndex: "cliente" },
+              { title: "Total", dataIndex: "total", align: "right", render: (m) => `L. ${formatNumber(m)}` },
+              { title: "Pendiente", dataIndex: "pendiente", align: "right", render: (m) => `L. ${formatNumber(m)}` },
+              {
+                title: "Acciones",
+                key: "pagar",
+                render: (_, r) => (
+                  <ProtectedButton accion="crear">
+                    <Button type="primary" size="small" onClick={() => { setPagando(r); setMontoPago(r.pendiente); }}>
+                      {r.cobrar ? "Cobrar" : "Pagar"}
+                    </Button>
+                  </ProtectedButton>
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
+      <Modal
+        open={!!pagando}
+        title={`${pagando?.cobrar ? "Cobrar" : "Pagar"} ${pagando ? ETIQUETA[pagando.tipo].toLowerCase() : ""} #${pagando?.id ?? ""} - ${pagando?.cliente ?? ""}`}
+        okText={pagando?.cobrar ? "Registrar cobro" : "Registrar pago"}
+        cancelText="Cancelar"
+        confirmLoading={submitting}
+        onOk={() => pagarPendiente()}
+        onCancel={() => setPagando(null)}
+      >
+        <p>Pendiente: L. {formatNumber(pagando?.pendiente ?? 0)}. {pagando?.cobrar ? "Puede cobrar todo o una parte; el cobro entra a la caja chica de hoy." : "Puede pagar todo o una parte; el pago sale de la caja chica de hoy."}</p>
+        <InputNumber
+          value={montoPago}
+          onChange={(v) => setMontoPago(v ?? 0)}
+          min={0.01}
+          max={pagando?.pendiente}
+          precision={2}
+          addonBefore="L."
+          style={{ width: "100%" }}
+        />
+      </Modal>
+
       {/* Tabla */}
       <Spin spinning={loading} tip="Cargando movimientos...">
+        <Segmented
+          style={{ marginBottom: 8 }}
+          value={filtroEstado}
+          onChange={setFiltroEstado}
+          options={[
+            { label: "Todos", value: "todos" },
+            { label: "Completados", value: "completados" },
+            { label: "Anulados", value: "anulados" },
+          ]}
+        />
         <Table
           dataSource={movimientosFiltrados}
           columns={columnas}

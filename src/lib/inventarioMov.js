@@ -1,9 +1,10 @@
 // Utilidades comunes para anular/modificar transacciones que mueven inventario.
 
 export class ErrorNegocio extends Error {
-  constructor(mensaje, status = 400) {
+  constructor(mensaje, status = 400, extra) {
     super(mensaje);
     this.status = status;
+    this.extra = extra; // datos que la pantalla necesita junto al mensaje (p. ej. saldoInsuficiente)
   }
 }
 
@@ -113,7 +114,7 @@ export function movimientoOriginal(tx, referencias) {
 
 export function respuestaError(error, mensaje) {
   if (error instanceof ErrorNegocio) {
-    return Response.json({ error: error.message }, { status: error.status });
+    return Response.json({ error: error.message, ...error.extra }, { status: error.status });
   }
   // P2034: conflicto o deadlock; P2028: la transacción esperó demasiado. En ambos casos no se guardó nada.
   if (error?.code === "P2034" || error?.code === "P2028") {
