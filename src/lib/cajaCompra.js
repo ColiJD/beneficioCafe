@@ -149,21 +149,12 @@ export async function pagarPendiente(tx, tipo, id, monto, usuarioId, confirmarSi
   return mov;
 }
 
-/** Al anular la operación: lo que ya movió la caja se devuelve con el movimiento contrario (queda el historial) y el pendiente se cancela. */
-export async function revertirCaja(tx, tipo, id, usuarioId) {
+/** Al anular la operación: sus movimientos de caja chica pasan a estado Anulado (dejan de contar en el saldo, igual que al anular uno a mano) y el pendiente se cancela. */
+export async function revertirCaja(tx, tipo, id) {
   tipoValido(tipo);
   const n = Number(id);
-  const original = esCobro(tipo) ? "Entrada" : "Salida";
-  const [{ movido }] =
-    tipo === "COMPRA" || tipo === "VENTA"
-      ? await tx.$queryRaw`SELECT COALESCE(SUM(monto), 0) movido FROM caja_chica WHERE compraId = ${n} AND tipo = ${original} AND estado <> 'Anulado'`
-      : await tx.$queryRaw`SELECT COALESCE(SUM(monto), 0) movido FROM caja_chica WHERE referenciaTipo = ${tipo} AND referenciaID = ${n} AND tipo = ${original} AND estado <> 'Anulado'`;
-  const monto = redondear(movido);
-  if (monto > 0) {
-    await tx.caja_chica.create({
-      data: { descripcion: `Anulación de ${ETIQUETA_PAGO[tipo]} #${n}`, monto, tipo: esCobro(tipo) ? "Salida" : "Entrada", usuarioId, ...refCaja(tipo, n) },
-    });
-  }
+  if (tipo === "COMPRA" || tipo === "VENTA") await tx.$executeRaw`UPDATE caja_chica SET estado = 'Anulado' WHERE compraId = ${n} AND estado <> 'Anulado'`;
+  else await tx.$executeRaw`UPDATE caja_chica SET estado = 'Anulado' WHERE referenciaTipo = ${tipo} AND referenciaID = ${n} AND estado <> 'Anulado'`;
   await fijarPendiente(tx, tipo, n, 0);
 }
 /** Anula una compra o una venta (comparten tabla); `movimiento` es el que tenía antes de anularse: Entrada = compra, Salida = venta. */

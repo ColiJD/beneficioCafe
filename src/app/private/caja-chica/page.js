@@ -12,6 +12,7 @@ import {
   Modal,
   InputNumber,
   Drawer,
+  Segmented,
 } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -49,6 +50,7 @@ export default function CajaChicaPage() {
   const [drawerAbierto, setDrawerAbierto] = useState(false); // el formulario de movimientos vive en un drawer
   const [submitting, setSubmitting] = useState(false);
   const [filtroFecha, setFiltroFecha] = useState(dayjs());
+  const [filtroEstado, setFiltroEstado] = useState("todos"); // todos | normales | anulados
   const [loading, setLoading] = useState(false);
 
   const [messageApi, contextHolder] = message.useMessage();
@@ -139,10 +141,12 @@ export default function CajaChicaPage() {
   // The client side filter is redundant if the server is doing it, but harmless.
   // HOWEVER, if fetching 'all', we don't want to filter by 'filtroFecha' if 'filtroFecha' is null.
   // If 'filtroFecha' is set, we fetched that date, so filtering by it matches.
-  const movimientosFiltrados = movimientos;
+  const movimientosFiltrados = movimientos.filter((m) =>
+    filtroEstado === "anulados" ? m.estado === "Anulado" : filtroEstado === "normales" ? m.estado !== "Anulado" : true,
+  );
 
   // Calculate totals directly from filtered data
-  const totales = movimientosFiltrados.reduce(
+  const totales = movimientos.reduce(
     (acc, mov) => {
       if (mov.estado === "Anulado") return acc; // los anulados se muestran pero no suman
       const m = parseFloat(mov.monto);
@@ -602,6 +606,16 @@ export default function CajaChicaPage() {
 
       {/* Tabla */}
       <Spin spinning={loading} tip="Cargando movimientos...">
+        <Segmented
+          style={{ marginBottom: 8 }}
+          value={filtroEstado}
+          onChange={setFiltroEstado}
+          options={[
+            { label: "Todos", value: "todos" },
+            { label: "Normales", value: "normales" },
+            { label: "Anulados", value: "anulados" },
+          ]}
+        />
         <Table
           dataSource={movimientosFiltrados}
           columns={columnas}
