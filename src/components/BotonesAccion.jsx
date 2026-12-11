@@ -1,16 +1,24 @@
 "use client";
-import { Button } from "antd";
+import { Button, ConfigProvider } from "antd";
 import { EditFilled, DeleteFilled, EyeOutlined } from "@ant-design/icons";
 
 // Acciones de fila con icono (mismo estándar en todas las tablas). Llevan title y aria-label para el cursor y los lectores de pantalla.
+// Sin animación: se desactiva la onda al hacer clic y la transición al pasar el mouse (solo en estos botones).
+const sinAnimacion = { transition: "none" };
+const Accion = ({ style, ...p }) => (
+  <ConfigProvider wave={{ disabled: true }}>
+    <Button size="small" style={{ ...sinAnimacion, ...style }} {...p} />
+  </ConfigProvider>
+);
+
 export const BotonEditar = ({ titulo = "Editar", ...p }) => (
-  <Button size="small" icon={<EditFilled />} title={titulo} aria-label={titulo} {...p} />
+  <Accion icon={<EditFilled />} title={titulo} aria-label={titulo} {...p} />
 );
 
 export const BotonEliminar = ({ titulo = "Eliminar", ...p }) => (
-  <Button size="small" danger icon={<DeleteFilled />} title={titulo} aria-label={titulo} {...p} />
+  <Accion danger icon={<DeleteFilled />} title={titulo} aria-label={titulo} {...p} />
 );
 
 export const BotonVer = ({ titulo = "Ver", ...p }) => (
-  <Button size="small" icon={<EyeOutlined />} title={titulo} aria-label={titulo} {...p} />
+  <Accion icon={<EyeOutlined />} title={titulo} aria-label={titulo} {...p} />
 );
