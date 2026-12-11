@@ -11,7 +11,9 @@ import {
   Spin,
   Modal,
   InputNumber,
+  Drawer,
 } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { fechaDia } from "@/lib/fechaDia";
 import Formulario from "@/components/Formulario";
@@ -36,6 +38,7 @@ export default function CajaChicaPage() {
   const [tipo, setTipo] = useState({ label: "Salida", value: "Salida" });
   const [errors, setErrors] = useState({});
   const [previewVisible, setPreviewVisible] = useState(false);
+  const [drawerAbierto, setDrawerAbierto] = useState(false); // el formulario de movimientos vive en un drawer
   const [submitting, setSubmitting] = useState(false);
   const [filtroFecha, setFiltroFecha] = useState(dayjs());
   const [loading, setLoading] = useState(false);
@@ -291,7 +294,7 @@ export default function CajaChicaPage() {
         setTipo({ label: "Salida", value: "Salida" });
         setErrors({});
         setSelectedMovimiento(null);
-        setSelectedMovimiento(null);
+        setDrawerAbierto(false);
         await cargarMovimientos();
         // Notificar al widget
         window.dispatchEvent(new Event("caja-chica-updated"));
@@ -320,7 +323,12 @@ export default function CajaChicaPage() {
       (o) => o.value.toLowerCase() === mov.tipo.trim().toLowerCase(),
     );
     setTipo(opcion || { label: "Salida", value: "Salida" });
-    messageApiRef.current.info("Modo edición activado");
+    setDrawerAbierto(true);
+  };
+
+  const cerrarDrawer = () => {
+    setDrawerAbierto(false);
+    setDescripcion(""); // limpia el formulario y sale del modo edición
   };
 
   const handleDelete = async (id) => {
@@ -428,8 +436,14 @@ export default function CajaChicaPage() {
       {contextHolder}
       {modalCtx}
 
-      {/* Formulario */}
-      <div className="mb-6">
+      {/* Formulario en drawer */}
+      <Drawer
+        open={drawerAbierto}
+        onClose={cerrarDrawer}
+        width={520}
+        title={selectedMovimiento ? "Editar movimiento" : "Nuevo movimiento"}
+        destroyOnHidden
+      >
         <Formulario
           title={
             selectedMovimiento ? "Editar Movimiento" : "Registrar Movimiento"
@@ -443,7 +457,7 @@ export default function CajaChicaPage() {
             type: "primary",
           }}
         />
-      </div>
+      </Drawer>
 
       {/* Modal */}
       <PreviewModal
@@ -465,6 +479,11 @@ export default function CajaChicaPage() {
 
       {/* Filtro por fecha */}
       <div className="mb-4 flex items-center gap-2">
+        <ProtectedButton accion="crear">
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setDrawerAbierto(true)}>
+            Nuevo movimiento
+          </Button>
+        </ProtectedButton>
         <DatePicker
           value={filtroFecha}
           onChange={(date) => {
