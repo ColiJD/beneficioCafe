@@ -29,7 +29,14 @@ import { BotonEditar, BotonEliminar } from "@/components/BotonesAccion";
 import ProtectedButton from "@/components/ProtectedButton";
 import EstadisticasCards from "@/components/ReportesElement/DatosEstadisticos";
 
-const ETIQUETA = { COMPRA: "Compra directa", LIQDEPOSITO: "Liquidación de depósito", ENTREGA: "Entrega de contrato" };
+const ETIQUETA = {
+  COMPRA: "Compra directa",
+  LIQDEPOSITO: "Liquidación de depósito",
+  ENTREGA: "Entrega de contrato",
+  VENTA: "Venta directa",
+  LIQSALIDA: "Liquidación de salida",
+  ENTREGASALIDA: "Entrega de contrato de salida",
+};
 export default function CajaChicaPage() {
   const [movimientos, setMovimientos] = useState([]);
   const [selectedMovimiento, setSelectedMovimiento] = useState(null);
@@ -74,7 +81,7 @@ export default function CajaChicaPage() {
 
   // Compras con pago pendiente: se pagan desde aquí y el pago sale de la caja de hoy
   const [pendientes, setPendientes] = useState([]);
-  const [pagando, setPagando] = useState(null); // { tipo, id, cliente, pendiente }
+  const [pagando, setPagando] = useState(null); // { tipo, id, cliente, pendiente, cobrar }
   const [montoPago, setMontoPago] = useState(0);
 
   const cargarPendientes = async () => {
@@ -542,7 +549,7 @@ export default function CajaChicaPage() {
       {/* Pagos pendientes: compras directas, liquidaciones de depósito y entregas de contrato */}
       {pendientes.length > 0 && (
         <div className="mb-6">
-          <h3 className="mb-2 font-semibold">Pagos pendientes a clientes ({pendientes.length})</h3>
+          <h3 className="mb-2 font-semibold">Pagos y cobros pendientes ({pendientes.length})</h3>
           <Table
             dataSource={pendientes}
             rowKey={(r) => `${r.tipo}-${r.id}`}
@@ -554,7 +561,7 @@ export default function CajaChicaPage() {
               { title: "Operación", render: (_, r) => `${ETIQUETA[r.tipo]} #${r.id}` },
               // las compras guardan el día a medianoche UTC; liquidaciones y entregas, la hora real
               { title: "Fecha", dataIndex: "fecha", render: (f, r) => (r.tipo === "COMPRA" ? fechaDia(f) : new Date(f).toLocaleDateString("es-HN", { timeZone: "America/Tegucigalpa" })) },
-              { title: "Cliente", dataIndex: "cliente" },
+              { title: "Cliente / Comprador", dataIndex: "cliente" },
               { title: "Total", dataIndex: "total", align: "right", render: (m) => `L. ${formatNumber(m)}` },
               { title: "Pendiente", dataIndex: "pendiente", align: "right", render: (m) => `L. ${formatNumber(m)}` },
               {
@@ -563,7 +570,7 @@ export default function CajaChicaPage() {
                 render: (_, r) => (
                   <ProtectedButton accion="crear">
                     <Button type="primary" size="small" onClick={() => { setPagando(r); setMontoPago(r.pendiente); }}>
-                      Pagar
+                      {r.cobrar ? "Cobrar" : "Pagar"}
                     </Button>
                   </ProtectedButton>
                 ),
@@ -574,14 +581,14 @@ export default function CajaChicaPage() {
       )}
       <Modal
         open={!!pagando}
-        title={`Pagar ${pagando ? ETIQUETA[pagando.tipo].toLowerCase() : ""} #${pagando?.id ?? ""} - ${pagando?.cliente ?? ""}`}
-        okText="Registrar pago"
+        title={`${pagando?.cobrar ? "Cobrar" : "Pagar"} ${pagando ? ETIQUETA[pagando.tipo].toLowerCase() : ""} #${pagando?.id ?? ""} - ${pagando?.cliente ?? ""}`}
+        okText={pagando?.cobrar ? "Registrar cobro" : "Registrar pago"}
         cancelText="Cancelar"
         confirmLoading={submitting}
         onOk={() => pagarPendiente()}
         onCancel={() => setPagando(null)}
       >
-        <p>Pendiente: L. {formatNumber(pagando?.pendiente ?? 0)}. Puede pagar todo o una parte; el pago sale de la caja chica de hoy.</p>
+        <p>Pendiente: L. {formatNumber(pagando?.pendiente ?? 0)}. {pagando?.cobrar ? "Puede cobrar todo o una parte; el cobro entra a la caja chica de hoy." : "Puede pagar todo o una parte; el pago sale de la caja chica de hoy."}</p>
         <InputNumber
           value={montoPago}
           onChange={(v) => setMontoPago(v ?? 0)}

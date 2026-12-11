@@ -51,9 +51,9 @@ export async function DELETE(req, { params }) {
       // si la compra abonó a una deuda, esos movimientos (enlazados por compraId) se anulan con ella y la deuda vuelve a subir
       await anularAbonos(tx, compraId);
       // lo que salió de la caja chica por esta compra vuelve como Entrada y el pago pendiente se cancela
-      await revertirCajaDeCompra(tx, compraId, sessionOrResponse.user.id);
+      await revertirCajaDeCompra(tx, compraId, sessionOrResponse.user.id, registro.compraMovimiento);
       return entrada;
-    });
+    }, TX_ESPERA);
 
     return Response.json({ message: `${esEntrada ? "Compra" : "Venta"} anulada correctamente` });
   } catch (error) {

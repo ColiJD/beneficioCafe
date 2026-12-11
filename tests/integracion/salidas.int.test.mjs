@@ -6,7 +6,7 @@ import { calcularPendientes, redondear } from "@/lib/pendientesSalida";
 
 after(() => prisma.$disconnect());
 
-test("una salida guarda la cantidad con 6 decimales y calcularPendientes la respeta", async () => {
+test("una salida guarda la cantidad con 6 decimales y calcularPendientes la corta a 2", async () => {
   const comprador = await prisma.compradores.findFirst();
   const producto = await prisma.producto.findFirst();
   assert.ok(comprador && producto);
@@ -21,7 +21,7 @@ test("una salida guarda la cantidad con 6 decimales y calcularPendientes la resp
     return { s: await tx.salida.findUnique({ where: { salidaID: s.salidaID } }), pend: pend.find((p) => p.salidaID === s.salidaID) };
   });
   assert.equal(Number(r.s.salidaCantidadQQ), 4.000123);
-  assert.equal(r.pend.pendiente, 4.000123);
+  assert.equal(r.pend.pendiente, 4); // lo pendiente se corta a 2 decimales (sin redondear)
 });
 
 test("redondear de salidas corta a 2 decimales sin redondear", () => {

@@ -89,7 +89,8 @@ export async function borrarCompras(ids) {
   await prisma.compra.deleteMany({ where: { compraId: { in: ids } } });
 }
 
+// Los quintales se cortan a 2 decimales (sin redondear): así se compara el saldo aunque la base guarde más decimales.
 export const saldo = async (productoID) =>
-  Number((await prisma.inventariocliente.findUnique({ where: { productoID } }))?.cantidadQQ ?? 0);
+  Math.trunc(Number((await prisma.inventariocliente.findUnique({ where: { productoID } }))?.cantidadQQ ?? 0) * 100 + 1e-7) / 100;
 
 export const percentil = (xs, p) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor((p / 100) * xs.length))];

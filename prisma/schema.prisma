@@ -85,9 +85,15 @@ model movimientos_anticipos_compradores {
   descripcion     String?               @db.Text
   interes         Decimal?              @db.Decimal(5, 2)
   dias            Int?
+  compraId        Int? // venta directa que hizo el abono
+  liqSalidaID     Int? // liquidación de salida que hizo el abono
+  detalleSalidaID Int? // entrega de contrato de salida que hizo el abono
   anticipo        anticipo_compradores? @relation(fields: [anticipoId], references: [anticipoId], onDelete: NoAction, onUpdate: NoAction, map: "movimientos_anticipos_compradores_ibfk_1")
 
   @@index([anticipoId], map: "anticipoCompradorId_idx")
+  @@index([compraId], map: "fk_movanticomp_compra")
+  @@index([liqSalidaID], map: "fk_movanticomp_liq")
+  @@index([detalleSalidaID], map: "fk_movanticomp_entrega")
   @@index([anticipoId, fecha, tipo_movimiento])
   @@index([tipo_movimiento])
 }
@@ -419,6 +425,8 @@ model liqsalida {
   pesoBrutoLb      Decimal?           @db.Decimal(15, 2) // peso real despachado en libras (con sacos); null en liquidaciones anteriores
   totalSacos       Decimal?           @db.Decimal(15, 2) // sacos de la liquidación; solo para el cálculo
   pesoEstimado     Boolean            @default(false) // true: las libras se estimaron desde el oro, no se pesaron
+  liqTotalLps      Decimal            @default(0.00) @db.Decimal(15, 2) // valor de la liquidación: cantidad por el precio de cada salida (FIFO)
+  liqPendiente     Decimal            @default(0.00) @db.Decimal(15, 2) // lo que falta cobrarle al comprador desde la caja chica
   detalleliqsalida detalleliqsalida[]
   compradores      compradores?       @relation(fields: [compradorID], references: [compradorId], onDelete: NoAction, onUpdate: NoAction, map: "liqsalida_ibfk_1")
   producto         producto?          @relation(fields: [productoID], references: [productID], onDelete: NoAction, onUpdate: NoAction, map: "liqsalida_ibfk_2")
@@ -497,6 +505,7 @@ model detalleContratoSalida {
   observaciones  String?        @db.VarChar(200)
   pesoBrutoLb    Decimal?       @db.Decimal(15, 2) // peso real despachado en libras (con sacos); null en entregas anteriores
   totalSacos     Decimal?       @db.Decimal(15, 2) // sacos de la entrega; null en entregas anteriores (no se guardaban)
+  pendiente      Decimal        @default(0.00) @db.Decimal(15, 2) // lo que falta cobrarle al comprador desde la caja chica
   contratoSalida contratoSalida @relation(fields: [contratoID], references: [contratoID], onDelete: NoAction, onUpdate: NoAction, map: "detalleContratoSalida_ibfk_1")
 
   @@index([contratoID], map: "detalleContratoSalidaContratoID")
@@ -529,9 +538,15 @@ model movimientos_prestamo_compradores {
   descripcion     String?                @db.Text
   interes         Decimal?               @db.Decimal(5, 2)
   dias            Int?
+  compraId        Int? // venta directa que hizo el abono
+  liqSalidaID     Int? // liquidación de salida que hizo el abono
+  detalleSalidaID Int? // entrega de contrato de salida que hizo el abono
   prestamos       prestamos_compradores? @relation(fields: [prestamo_id], references: [prestamoId], onDelete: NoAction, onUpdate: NoAction, map: "movimientos_prestamo_compradores_ibfk_1")
 
   @@index([prestamo_id], map: "prestamoComprador_id_idx")
+  @@index([compraId], map: "fk_movprestcomp_compra")
+  @@index([liqSalidaID], map: "fk_movprestcomp_liq")
+  @@index([detalleSalidaID], map: "fk_movprestcomp_entrega")
   @@index([prestamo_id, fecha, tipo_movimiento])
   @@index([tipo_movimiento])
 }
