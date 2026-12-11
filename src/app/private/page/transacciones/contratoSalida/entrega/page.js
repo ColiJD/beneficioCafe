@@ -2,6 +2,7 @@
 import { useEffect, useState, useRef } from "react";
 import { message } from "antd";
 import useOperacionesRapidas from "@/components/OperacionesRapidas";
+import usePagoCliente from "@/components/usePagoCliente";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
 import SelectorLotes from "@/components/SelectorLotes";
@@ -62,6 +63,8 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
   const [previewVisible, setPreviewVisible] = useState(false);
 
   const ops = useOperacionesRapidas(formState.cliente, { tipoPersona: "comprador", ocultar: embebido });
+  // abono a la deuda del comprador y cobro por la caja chica (aquí "cliente" es el comprador)
+  const pago = usePagoCliente({ compradorID: formState.cliente?.value, total: Number(formState.totalLiquidacion) || 0, recarga: ops.recarga });
 
   useEffect(() => {
     // Notifications logic removed for Compradores as requested/not implemented yet
@@ -259,7 +262,8 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
   // Abrir modal de previsualización
   // ------------------------------
   const handleRegistrarClick = () => {
-    if (validarDatos(fields, messageApi, setErrors)) setPreviewVisible(true);
+    const datosOk = validarDatos(fields, messageApi, setErrors);
+    if (pago.validar() && datosOk) setPreviewVisible(true);
   };
 
   // ------------------------------
@@ -293,15 +297,19 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
     };
 
     try {
-      const res = await fetch("/api/contratoSalida/entregar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+      const r = await pago.ejecutar(async (extra) => {
+        const res = await fetch("/api/contratoSalida/entregar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...data, ...extra }),
+        });
+        return { ok: res.ok, data: await res.json().catch(() => ({})) };
       });
+      if (!r) return; // el usuario canceló
+      const result = r.data;
 
-      const result = await res.json();
-
-      if (res.ok) {
+      if (r.ok) {
+        pago.limpiar();
         messageApi.success(
           `Liquidación registrada. Saldo disponible: ${truncarDosDecimalesSinRedondear(
             result.saldoDespuesQQ,
@@ -502,6 +510,8 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
       readOnly: true,
       value: formState.totalLiquidacion,
     },
+    ...pago.campos.map((c) => ({ ...c, key: c.label, listo: true })),
+    ...pago.resumen.map((c) => ({ ...c, key: c.label, listo: true })),
     {
       key: "saldoDisponibleLps",
       label: "Total del Contrato (Lps)",
@@ -517,7 +527,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
     },
   ];
 
-  const fields = fieldsConfig.map((f) => ({
+  const fields = fieldsConfig.map((f) => f.listo ? f : ({
     ...f,
     value: formState[f.key],
     setter: f.readOnly ? () => {} : (v) => handleChange(f.key, v),
@@ -557,6 +567,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
         )}
 
         {ops.modales}
+        {pago.modalCtx}
         <Formulario
           extra={ops.barra}
           antesBoton={<SelectorLotes url="/api/contratoSalida/lotes" productoId={formState.producto?.value} cantidadQQ={formState.oro} value={lotes} onChange={setLotes} />}

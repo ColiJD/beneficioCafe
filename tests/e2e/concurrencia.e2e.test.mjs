@@ -7,7 +7,7 @@ import { prisma, conciliacionInventario } from "../setup/db.mjs";
 import { usuarioConPermisos, borrarUsuariosDePrueba, saldo } from "./helpers.mjs";
 
 const SUFIJO = Date.now();
-let op, prod, saldosAntes, ultimoMov, contrato, secadora, contratoChico, contratoEntrada;
+let op, prod, producto, saldosAntes, lbAntes, ultimoMov, contrato, secadora, contratoChico, contratoEntrada;
 
 before(async () => {
   op = await usuarioConPermisos("CONCURRENCIA", [
@@ -16,7 +16,9 @@ before(async () => {
   ]);
   const invs = await prisma.inventariocliente.findMany({ orderBy: { cantidadQQ: "desc" } });
   prod = invs[0].productoID;
+  producto = await prisma.producto.findUnique({ where: { productID: prod } });
   saldosAntes = Object.fromEntries(invs.map((i) => [i.productoID, Number(i.cantidadQQ)]));
+  lbAntes = Object.fromEntries(invs.map((i) => [i.productoID, Number(i.pesoBrutoLb)]));
   ultimoMov = (await prisma.movimientoinventario.aggregate({ _max: { movimientoID: true } }))._max.movimientoID;
   const comprador = await prisma.compradores.findFirst({ select: { compradorId: true } });
   contrato = await prisma.contratoSalida.create({
@@ -76,15 +78,21 @@ after(async () => {
   await prisma.secadora.delete({ where: { secadoraId: secadora.secadoraId } });
   await prisma.contratoSalida.delete({ where: { contratoID: contrato.contratoID } });
   for (const [productoID, cantidadQQ] of Object.entries(saldosAntes))
-    await prisma.inventariocliente.update({ where: { productoID: Number(productoID) }, data: { cantidadQQ } });
+    await prisma.inventariocliente.update({ where: { productoID: Number(productoID) }, data: { cantidadQQ, pesoBrutoLb: lbAntes[productoID] } });
   await borrarUsuariosDePrueba();
   await prisma.$disconnect();
 });
 
-/** Lanza dos peticiones a la vez por el 60 % del saldo cada una. */
+// Libras que pesa un quintal oro según la fórmula del producto, y libras para completar `oro` (con un margen para que el corte a 2 decimales no baje un centavo)
+const lbPorQQ = () => Number(producto.factorOro) / (1 - Number(producto.descuento));
+const sacosDe = () => (Number(producto.tara) > 0 ? 1 : 0);
+const lbDeOro = (oro) => +(oro * lbPorQQ() + sacosDe() * Number(producto.tara) + 0.02).toFixed(2);
+
+/** Lanza dos peticiones a la vez por el 60 % de lo que alcanza el inventario (en QQ y en libras, que suele limitar). */
 async function dosALaVez(ruta, cuerpo) {
+  const inv = await prisma.inventariocliente.findUnique({ where: { productoID: prod } });
   const s = await saldo(prod);
-  const cada = +(s * 0.6).toFixed(2);
+  const cada = +(Math.min(s, Number(inv.pesoBrutoLb) / lbPorQQ()) * 0.6).toFixed(2);
   const rs = await Promise.all([1, 2].map(() => op.pedir(ruta, { method: "POST", body: cuerpo(cada) })));
   return { s, cada, rs, estados: rs.map((r) => r.status).sort() };
 }
@@ -124,7 +132,7 @@ test("REGRESIÓN: dos ediciones simultáneas de la misma entrega de salida ajust
   const entrega = await prisma.detalleContratoSalida.findFirst({ where: { contratoID: contratoChico.contratoID } });
   const s0 = await saldo(prod);
   const rs = await dos(`/api/contratoSalida/detallecontrato/${entrega.detalleID}`, "PUT", {
-    contratoID: contratoChico.contratoID, cantidadQQ: 0.9, observaciones: "QA prueba automática",
+    contratoID: contratoChico.contratoID, cantidadQQ: 0.9, pesoBrutoLb: lbDeOro(0.9), totalSacos: sacosDe(), observaciones: "QA prueba automática",
   });
   assert.deepEqual(rs.map((r) => r.status), [200, 200], rs.map((r) => r.texto.slice(0, 150)).join(" | "));
   assert.equal(await saldo(prod), +(s0 - 0.3).toFixed(2), "el inventario debe bajar solo 0.3 (de 0.6 a 0.9)");
@@ -143,7 +151,7 @@ test("REGRESIÓN: dos ediciones simultáneas de la misma entrega de entrada ajus
   const entrega = await prisma.detallecontrato.findFirst({ where: { contratoID: contratoEntrada.contratoID } });
   const s0 = await saldo(prod);
   const rs = await dos(`/api/contratos/detallecontrato/${entrega.detalleID}`, "PUT", {
-    contratoID: contratoEntrada.contratoID, cantidadQQ: 0.9, observaciones: "QA prueba automática",
+    contratoID: contratoEntrada.contratoID, cantidadQQ: 0.9, pesoBrutoLb: lbDeOro(0.9), totalSacos: sacosDe(), observaciones: "QA prueba automática",
   });
   assert.deepEqual(rs.map((r) => r.status), [200, 200], rs.map((r) => r.texto.slice(0, 150)).join(" | "));
   assert.equal(await saldo(prod), +(s0 + 0.3).toFixed(2), "el inventario debe subir solo 0.3 (de 0.6 a 0.9)");

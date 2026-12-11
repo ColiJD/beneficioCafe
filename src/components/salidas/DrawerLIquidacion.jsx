@@ -2,6 +2,7 @@ import { Drawer, Button, InputNumber, Form, Input, Select } from "antd";
 import { useState, useMemo, useEffect } from "react";
 import { calcularCafeDesdeProducto, calcularPesoBrutoDesdeOro } from "@/lib/calculoCafe";
 import SelectorLotes from "@/components/SelectorLotes";
+import usePagoCliente from "@/components/usePagoCliente";
 
 export default function LiquidacionDrawer({
   visible,
@@ -43,6 +44,24 @@ export default function LiquidacionDrawer({
   );
 
   const roundToTwo = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
+
+  // Valor de lo que se liquida (cada salida a su precio, FIFO) para el abono a la deuda del comprador y el cobro por caja chica
+  const [valorLiq, setValorLiq] = useState(0);
+  useEffect(() => {
+    if (!visible || !comprador?.value || !productoSeleccionado || !(oroCalculado > 0)) {
+      setValorLiq(0);
+      return;
+    }
+    let vigente = true;
+    fetch(`/api/salidas/liquidarSalida/total?compradorID=${comprador.value}&productoID=${productoSeleccionado}&cantidad=${oroCalculado}`)
+      .then((r) => (r.ok ? r.json() : { total: 0 }))
+      .then((d) => vigente && setValorLiq(Number(d.total) || 0))
+      .catch(() => {});
+    return () => {
+      vigente = false;
+    };
+  }, [visible, comprador?.value, productoSeleccionado, oroCalculado]);
+  const pago = usePagoCliente({ compradorID: visible ? comprador?.value : undefined, total: valorLiq });
 
   // Obtener productos únicos de los detalles pendientes
   const productosDisponibles = useMemo(() => {
@@ -87,9 +106,12 @@ export default function LiquidacionDrawer({
         return;
       }
 
+      if (!pago.validar()) return;
+
       setSubmitting(true);
 
       await onLiquidar({
+        ...pago.extra,
         productoID: values.productoID,
         cantidadLiquidar: oroCalculado,
         pesoBrutoLb: values.pesoBrutoLb,
@@ -99,6 +121,7 @@ export default function LiquidacionDrawer({
       });
 
       form.resetFields();
+      pago.limpiar();
       setProductoSeleccionado(null);
       onClose();
     } catch (err) {
@@ -179,11 +202,32 @@ export default function LiquidacionDrawer({
         </p>
 
         <SelectorLotes url="/api/Venta/lotes" productoId={productoSeleccionado} cantidadQQ={oroCalculado} value={lotes} onChange={setLotes} />
+        {valorLiq > 0 && (
+          <p>
+            <strong>Valor de la liquidación:</strong> L. {valorLiq.toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </p>
+        )}
+
+        {pago.campos.map((c) => (
+          <Form.Item key={c.label} label={c.label} validateStatus={c.error ? "error" : undefined} help={c.error} tooltip={c.tooltip}>
+            {c.type === "select" ? (
+              <Select labelInValue allowClear options={c.options} value={c.value ?? undefined} onChange={(v) => c.setter(v ?? null)} placeholder="Seleccione" />
+            ) : (
+              <InputNumber min={0} step={0.01} style={{ width: "100%" }} value={c.value === "" ? null : Number(c.value)} onChange={(v) => c.setter(v ?? "")} />
+            )}
+          </Form.Item>
+        ))}
+        {pago.resumen.map((c) => (
+          <p key={c.label}>
+            <strong>{c.label}:</strong> L. {Number(c.value).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </p>
+        ))}
 
         <Form.Item label="Descripción" name="descripcion">
           <Input.TextArea rows={3} />
         </Form.Item>
       </Form>
+      {pago.modalCtx}
     </Drawer>
   );
 }

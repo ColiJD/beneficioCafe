@@ -20,6 +20,7 @@ import { validarDatos } from "@/lib/validacionesForm";
 import { exportLiquidacionDeposito } from "@/Doc/Documentos/liqDepositp";
 import { REBAJA_UVA_POR_QQ, rebajaUva } from "@/lib/rebajaUva";
 import useEmpresa from "@/components/useEmpresa";
+import usePagoCliente from "@/components/usePagoCliente";
 import { OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
 import { FloatingButton } from "@/components/Button";
 import { UnorderedListOutlined, SolutionOutlined } from "@ant-design/icons";
@@ -63,6 +64,8 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
     rebaja
   ).toFixed(2);
   const ops = useOperacionesRapidas(formState.cliente, { ocultar: embebido });
+  // abono a la deuda del cliente y pago por la caja chica
+  const pago = usePagoCliente({ clienteID: formState.cliente?.value, total: Number(totalLiquidacion), recarga: ops.recarga });
 
   useEffect(() => {
     async function cargarNotificaciones() {
@@ -228,7 +231,8 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
   // Mostrar modal de previsualización
   // ------------------------------
   const handleRegistrarClick = () => {
-    if (validarDatos(fields, messageApi, setErrors)) setPreviewVisible(true);
+    const datosOk = validarDatos(fields, messageApi, setErrors);
+    if (pago.validar() && datosOk) setPreviewVisible(true);
   };
 
   // ------------------------------
@@ -257,14 +261,19 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
     };
 
     try {
-      const res = await fetch("/api/liqDeposito", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+      const r = await pago.ejecutar(async (extra) => {
+        const res = await fetch("/api/liqDeposito", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...data, ...extra }),
+        });
+        return { ok: res.ok, data: await res.json().catch(() => ({})) };
       });
+      if (!r) return; // el usuario canceló por saldo insuficiente
 
-      if (res.ok) {
-        const result = await res.json();
+      if (r.ok) {
+        const result = r.data;
+        pago.limpiar();
 
         messageApi.success(
           `Liquidación registrada. Saldo restante: ${result.saldoDespues}`,
@@ -310,8 +319,7 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
         await cargarClientes();
         onCompleto?.();
       } else {
-        const err = await res.json();
-        messageApi.error(err.error || "No se pudo registrar la liquidación");
+        messageApi.error(r.data.error || "No se pudo registrar la liquidación");
       }
     } catch {
       messageApi.error("Error enviando los datos");
@@ -387,11 +395,13 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
       readOnly: true,
       value: totalLiquidacion,
     },
+    ...pago.campos.map((c) => ({ ...c, key: c.label, listo: true })),
     { key: "depositoDescripcion", label: "Descripción", type: "textarea" },
+    ...pago.resumen.map((c) => ({ ...c, key: c.label, listo: true })),
   ];
 
   // Mapear configuración a campos con estado y errores
-  const fields = fieldsConfig.map((f) => ({
+  const fields = fieldsConfig.map((f) => f.listo ? f : ({
     ...f,
     value: f.key === "totalLiquidacion" ? totalLiquidacion : f.key === "rebajaUva" ? rebaja : formState[f.key],
     setter:
@@ -435,6 +445,7 @@ export default function DepositoForm({ clienteInicial = null, documentoInicial =
         )}
 
         {ops.modales}
+        {pago.modalCtx}
         <Formulario
           extra={ops.barra}
           key={cliente?.value || "empty"}

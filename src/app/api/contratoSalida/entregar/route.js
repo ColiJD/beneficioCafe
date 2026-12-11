@@ -3,6 +3,8 @@ import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, bloquearContrato, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 import { descontarLotes, trazabilidadActiva } from "@/lib/lotes";
+import { bloquearDeudasComprador } from "@/lib/abonoDeuda";
+import { registrarCobro, revisarCobro } from "@/lib/cobroSalida";
 
 export async function POST(request) {
   // 🔹 Verificar rol usando el request correcto
@@ -15,6 +17,7 @@ export async function POST(request) {
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
 
   try {
+    const body = await request.json();
     const {
       contratoID,
       clienteID,
@@ -25,7 +28,7 @@ export async function POST(request) {
       pesoBrutoLb,
       descripcion,
       lotes,
-    } = await request.json();
+    } = body;
     const conLote = await trazabilidadActiva();
 
     // 1️⃣ Obtener contrato
@@ -54,10 +57,12 @@ export async function POST(request) {
     }
 
     const contratoCantidadQQ = Number(contrato.contratoCantidadQQ);
+    const hayAbono = await revisarCobro(sessionOrResponse.user.id, body); // permisos y opción de la empresa
 
     // 2️⃣ Transacción completa. El saldo del contrato se calcula dentro, con el contrato bloqueado:
     // dos entregas simultáneas del mismo contrato no pueden pasarse de lo pactado.
     const resultado = await prisma.$transaction(async (tx) => {
+      if (hayAbono) await bloquearDeudasComprador(tx, [contrato.compradorID]);
       const totalEntregado = await bloquearContrato(tx, "contratoSalida", contratoID);
       const saldoDisponible = contratoCantidadQQ - totalEntregado;
 
@@ -126,7 +131,12 @@ export async function POST(request) {
         estadoContrato = "Liquidado";
       }
 
+      // abono a la deuda del comprador y cobro por caja chica (mismo total que ve el usuario)
+      const total = truncarDosDecimalesSinRedondear(Number(cantidadQQ) * Number(precioQQ));
+      const cobro = await registrarCobro(tx, { tipo: "ENTREGASALIDA", id: detalleEntrega.detalleID, compradorID: contrato.compradorID, total, body, userId: sessionOrResponse.user.id });
+
       return {
+        ...cobro,
         saldoAntesQQ: truncarDosDecimalesSinRedondear(saldoDisponible),
         cantidadEntregadaQQ: truncarDosDecimalesSinRedondear(
           Number(cantidadQQ),

@@ -1,11 +1,12 @@
 import { Tag } from "antd";
 import { formatNumber } from "@/components/Formulario";
 import dayjs from "dayjs";
+import { fechaDia } from "@/lib/fechaDia";
 
 // ----- Helpers -----
 const renderNumber = (v) => formatNumber(v, undefined, true); // QQ sin redondear
 const renderMoney = (v) => "L. " + formatNumber(v, 2);
-const renderDate = (v) => dayjs(v).format("DD/MM/YYYY");
+const renderDate = (v) => fechaDia(v);
 const renderTag = (v) => <Tag color={v === "Sí" ? "green" : "red"}>{v}</Tag>;
 
 export const columnasPorTipo = {
@@ -215,7 +216,7 @@ export const columnsPrestamos = [
     title: "Fecha",
     dataIndex: "fecha",
     sorter: (a, b) => dayjs(a.fecha).unix() - dayjs(b.fecha).unix(),
-    render: (v) => dayjs(v).format("DD/MM/YYYY"),
+    render: (v) => fechaDia(v),
   },
   {
     title: "Monto",
@@ -274,7 +275,7 @@ export const getPrestamosMoviColumns = (tipoRegistro) => {
       title: "Fecha",
       dataIndex: "fecha",
       sorter: (a, b) => dayjs(a.fecha).unix() - dayjs(b.fecha).unix(),
-      render: (v) => dayjs(v).format("DD/MM/YYYY"),
+      render: (v) => fechaDia(v),
     },
     {
       title: "Tipo Movimiento",

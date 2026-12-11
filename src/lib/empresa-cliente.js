@@ -8,7 +8,9 @@ export const OPCION_DESCUENTO_PRIMERO = "opt:descuento-primero";
 export const OPCION_IMPRESORA_MATRICIAL = "opt:impresora-matricial";
 export const OPCION_TRAZABILIDAD = "opt:trazabilidad";
 export const OPCION_REBAJA_UVA = "opt:rebaja-uva";
+export const OPCION_CAJA_COMPRAS = "opt:caja-compras";
 export const OPCIONES = [
+  [OPCION_CAJA_COMPRAS, "Compra directa, liquidación de depósito y entrega de contrato: registrar el pago en la caja chica (completo, parcial o pendiente) y pagar los pendientes desde Caja chica"],
   [OPCION_REBAJA_UVA, "Café Uva: descontar la rebaja del despulpado (L. 100 por QQ oro) en la compra directa y en la liquidación de depósito"],
   [OPCION_DESCUENTO_PRIMERO, "Compra directa: permitir aplicar el descuento antes de restar los sacos"],
   [OPCION_IMPRESORA_MATRICIAL, "Recibo de compra para impresora matricial (forma continua 9.5 x 5.5 pulg, un recibo por hoja, Courier en negro)"],

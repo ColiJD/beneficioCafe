@@ -3,6 +3,8 @@ import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
 import { oroDesdeLibras } from "@/lib/calculoCafe";
 import { exigirSinClasificar } from "@/lib/lotes";
+import { anularAbonos } from "@/lib/abonoDeuda";
+import { revertirCaja, tieneCaja } from "@/lib/cajaCompra";
 import {
   ErrorNegocio,
   bloquearContrato,
@@ -65,6 +67,9 @@ export async function DELETE(req, { params }) {
         },
       });
       await tx.detallecontrato.update({ where: { detalleID }, data: { tipoMovimiento: "Anulado" } });
+      // los abonos a deuda se anulan y lo que salió de caja vuelve como Entrada
+      await anularAbonos(tx, { detalleID });
+      await revertirCaja(tx, "ENTREGA", detalleID, sessionOrResponse.user.id);
 
       // Si el contrato estaba Liquidado y con esta anulación vuelve a tener saldo, queda Pendiente
       const contrato = await tx.contrato.findUnique({ where: { contratoID: registro.contratoID } });
@@ -78,7 +83,7 @@ export async function DELETE(req, { params }) {
         }
       }
       return entrada;
-    });
+    }, TX_ESPERA);
 
     return Response.json({ message: `${esEntrada ? "Entrega" : "Contrato"} anulada correctamente` });
   } catch (error) {
@@ -202,6 +207,9 @@ export async function PUT(request, { params }) {
       const entregaOriginal = await tx.detallecontrato.findUnique({ where: { detalleID } });
       if (esAnulado(entregaOriginal.tipoMovimiento)) {
         throw new ErrorNegocio("No se puede modificar una entrega anulada");
+      }
+      if (Number(entregaOriginal.cantidadQQ) !== cantidadNueva && (await tieneCaja(tx, detalleID, "ENTREGA"))) {
+        throw new ErrorNegocio("Esta entrega ya tiene movimientos en la caja chica; anúlela y regístrela de nuevo para cambiar la cantidad.");
       }
 
       const contrato = await tx.contrato.findUnique({ where: { contratoID: idContrato } });

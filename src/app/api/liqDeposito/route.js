@@ -1,10 +1,14 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
-import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { aplicarAbono, bloquearDeudas, moduloDeDeuda, validarAbono } from "@/lib/abonoDeuda";
+import { avisarSaldo, guardarPendiente, salidaPorReferencia, validarPagoCaja } from "@/lib/cajaCompra";
+import { getPermisos } from "@/lib/permisos";
+import { puedeEnModulo } from "@/lib/modulos";
 import { rebajaUva } from "@/lib/rebajaUva";
 import { getEmpresa } from "@/lib/empresa";
-import { opcionActiva, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
+import { opcionActiva, OPCION_CAJA_COMPRAS, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
 
 export async function POST(request) {
   const sessionOrResponse = await checkRole(request, [
@@ -24,6 +28,11 @@ export async function POST(request) {
       tipoDocumento,
       descripcion,
       liqEn,
+      abono,
+      abonoTipo,
+      pagoCaja,
+      pagoMonto,
+      confirmarSinSaldo,
     } = body;
 
     // 1️⃣ Obtener saldo pendiente del cliente para el tipo de café para validación inicial
@@ -52,8 +61,21 @@ export async function POST(request) {
       );
     }
 
+    // Abono a deuda y pago por caja chica (opcionales). Aquí solo se revisa lo que no depende del total; el resto, dentro de la transacción.
+    const quiereAbono = validarAbono(abono, abonoTipo, Number.MAX_SAFE_INTEGER);
+    const acc = quiereAbono.abono > 0 || (pagoCaja && pagoCaja !== "NINGUNO") ? await getPermisos(sessionOrResponse.user.id) : null;
+    if (quiereAbono.abono > 0 && !puedeEnModulo(acc, moduloDeDeuda(quiereAbono.tipo), "crear")) {
+      throw new ErrorNegocio("No tiene permiso para abonar a esta deuda.", 403);
+    }
+    if (pagoCaja && pagoCaja !== "NINGUNO") {
+      if (!opcionActiva((await getEmpresa()).funciones, OPCION_CAJA_COMPRAS)) throw new ErrorNegocio("La empresa no tiene activado el pago por caja chica.", 403);
+      if (!puedeEnModulo(acc, "caja-chica", "crear")) throw new ErrorNegocio("No tiene permiso para registrar en la caja chica.", 403);
+    }
+
     // 3️⃣ Realizar la liquidación en una transacción
     const result = await prisma.$transaction(async (tx) => {
+      // con abono, lo primero es bloquear las deudas del cliente: dos abonos simultáneos no pueden pasarse del capital
+      if (quiereAbono.abono > 0) await bloquearDeudas(tx, [clienteID]);
       // a. Crear cabecera de liquidación
       const newLiq = await tx.liqdeposito.create({
         data: {
@@ -161,8 +183,17 @@ export async function POST(request) {
         },
       });
 
-      return { liqID: v_liqID, v_totalUsado };
-    });
+      // abono a la deuda (no mueve efectivo) y pago por caja chica de lo que se le entrega al cliente
+      const totalFinal = redondear2(v_totalLps);
+      const ab = validarAbono(abono, abonoTipo, totalFinal);
+      if (ab.abono > 0) await aplicarAbono(tx, ab.tipo, clienteID, ab.abono, { liqID: v_liqID });
+      const pago = validarPagoCaja(pagoCaja, pagoMonto, totalFinal, ab.abono);
+      await avisarSaldo(tx, pago.pagado, confirmarSinSaldo === true);
+      await salidaPorReferencia(tx, { tipo: "LIQDEPOSITO", id: v_liqID, clienteID }, pago.pagado, sessionOrResponse.user.id);
+      await guardarPendiente(tx, "LIQDEPOSITO", v_liqID, pago.pendiente);
+
+      return { liqID: v_liqID, v_totalUsado, abono: ab.abono, pendiente: pago.pendiente };
+    }, TX_ESPERA);
 
     // 4️⃣ Retornar información
     return NextResponse.json(
@@ -172,6 +203,8 @@ export async function POST(request) {
         cantidadLiquidada: result.v_totalUsado,
         saldoDespues: saldoDisponible - result.v_totalUsado,
         liqID: result.liqID,
+        abono: result.abono,
+        pendiente: result.pendiente,
       },
       { status: 201 },
     );

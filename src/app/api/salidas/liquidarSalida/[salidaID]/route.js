@@ -4,7 +4,9 @@ import { calcularPendientes, crearDetallesFIFO, redondear } from "@/lib/pendient
 import { noAnulado } from "@/lib/inventarioMov";
 import { oroDesdeLibras } from "@/lib/calculoCafe";
 import { devolverLotes, tieneLotes } from "@/lib/lotes";
-import { ErrorNegocio, moverInventario, pesoMov, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { anularAbonos } from "@/lib/abonoDeuda";
+import { revertirCaja, tieneCaja } from "@/lib/cajaCompra";
 
 const json = (body, status) => new Response(JSON.stringify(body), { status });
 const REF_LIQ = ["Liquidación Salida", "Modificación Liquidación Salida"];
@@ -69,7 +71,11 @@ export async function DELETE(req, context) {
         where: { liqSalidaID },
         data: { movimiento: "Anulado" },
       });
-    });
+
+      // los abonos a la deuda del comprador se anulan y lo que entró a caja sale como Salida
+      await anularAbonos(tx, { liqSalidaID });
+      await revertirCaja(tx, "LIQSALIDA", liqSalidaID, sessionOrResponse.user.id);
+    }, TX_ESPERA);
 
     return json(
       { message: "Registro de liquidación de salida y detalles anulados correctamente" },
@@ -108,6 +114,9 @@ export async function PUT(req, context) {
     if (!calc) return json({ error: "Peso bruto obligatorio y, si el producto usa sacos, el total de sacos" }, 400);
     const nuevaCantidad = redondear(calc.oro);
     const diferencia = redondear(nuevaCantidad - Number(registroActual.liqCantidadQQ));
+    if (diferencia !== 0 && (await tieneCaja(prisma, liqSalidaID, "LIQSALIDA"))) {
+      return json({ error: "Esta liquidación ya tiene movimientos en la caja chica; anúlela y regístrela de nuevo para cambiar la cantidad." }, 400);
+    }
 
     await prisma.$transaction(async (tx) => {
       if (diferencia !== 0 && (await tieneLotes(tx, "LIQSALIDA", liqSalidaID))) {

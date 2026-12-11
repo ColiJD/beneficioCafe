@@ -3,6 +3,12 @@ import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
 
+// El día de caja empieza a las 6:00 UTC (medianoche en Honduras): devuelve el comienzo del día de caja que contiene a `f`.
+const inicioDelDia = (f) => {
+  const d = new Date(f.getTime() - 6 * 3600 * 1000);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + 6 * 3600 * 1000);
+};
+
 export async function GET(req) {
   // 🔹 Validar roles
   const sessionOrResponse = await checkRole(req, [
@@ -26,12 +32,14 @@ export async function GET(req) {
       endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
 
       const delDia = { fecha: { gte: startOfDay, lt: endOfDay } };
+      // solo el saldo automático y no anulado: un saldo manual no se sobrescribe
+      const saldoAuto = { tipo: "Saldo Inicial", descripcion: { startsWith: "Saldo Inicial del Día" }, estado: { not: "Anulado" } };
 
       // Tres lecturas independientes a la vez: último saldo inicial anterior, el saldo de hoy (si existe) y la lista del día.
       // Lo normal (el saldo de hoy ya está bien) se resuelve con esta ronda y la de los movimientos.
       const [lastSaldo, existingSaldo, listaDelDia] = await Promise.all([
-        prisma.caja_chica.findFirst({ where: { fecha: { lt: startOfDay }, tipo: "Saldo Inicial" }, orderBy: { fecha: "desc" } }),
-        prisma.caja_chica.findFirst({ where: { ...delDia, tipo: "Saldo Inicial" } }),
+        prisma.caja_chica.findFirst({ where: { fecha: { lt: startOfDay }, tipo: "Saldo Inicial", estado: { not: "Anulado" } }, orderBy: { fecha: "desc" } }),
+        prisma.caja_chica.findFirst({ where: { ...saldoAuto, ...delDia } }),
         prisma.caja_chica.findMany({ where: delDia, orderBy: { fecha: "desc" }, include: { users: { select: { userName: true } } } }),
       ]);
 
@@ -40,8 +48,12 @@ export async function GET(req) {
       let baseAmount = 0;
 
       if (lastSaldo) {
-        calculationStartDate = lastSaldo.fecha;
-        baseAmount = parseFloat(lastSaldo.monto);
+        // el saldo inicial de ese día son todos los saldos iniciales registrados en él (el automático y los manuales)
+        calculationStartDate = inicioDelDia(lastSaldo.fecha);
+        const saldosDelDia = await prisma.caja_chica.findMany({
+          where: { tipo: "Saldo Inicial", estado: { not: "Anulado" }, fecha: { gte: calculationStartDate, lt: startOfDay } },
+        });
+        baseAmount = saldosDelDia.reduce((a, s) => a + parseFloat(s.monto), 0);
       }
 
       const movementsObj = await prisma.caja_chica.findMany({
@@ -51,6 +63,7 @@ export async function GET(req) {
             lt: startOfDay,
           },
           tipo: { not: "Saldo Inicial" },
+          estado: { not: "Anulado" },
         },
       });
 
@@ -75,7 +88,7 @@ export async function GET(req) {
           const [{ ok }] = await tx.$queryRaw`SELECT GET_LOCK(${candado}, 10) AS ok`;
           if (Number(ok) !== 1) throw new ErrorNegocio("Caja chica está ocupada calculando el saldo del día. Intente de nuevo.", 409);
           try {
-            const actual = await tx.caja_chica.findFirst({ where: { ...delDia, tipo: "Saldo Inicial" } });
+            const actual = await tx.caja_chica.findFirst({ where: { ...saldoAuto, ...delDia } });
             if (!actual) {
               // CREATE
               await tx.caja_chica.create({

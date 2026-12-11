@@ -2,6 +2,7 @@
 import { useEffect, useState, useRef } from "react";
 import { message } from "antd";
 import useOperacionesRapidas from "@/components/OperacionesRapidas";
+import usePagoCliente from "@/components/usePagoCliente";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
 import { limpiarFormulario } from "@/config/validacionesForm";
@@ -63,6 +64,8 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
   const [previewVisible, setPreviewVisible] = useState(false);
 
   const ops = useOperacionesRapidas(formState.cliente, { ocultar: embebido });
+  // abono a la deuda del cliente y pago por la caja chica
+  const pago = usePagoCliente({ clienteID: formState.cliente?.value, total: Number(formState.totalLiquidacion) || 0, recarga: ops.recarga });
 
   useEffect(() => {
     async function cargarNotificaciones() {
@@ -246,7 +249,8 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
   // Abrir modal de previsualización
   // ------------------------------
   const handleRegistrarClick = () => {
-    if (validarDatos(fields, messageApi, setErrors)) setPreviewVisible(true);
+    const datosOk = validarDatos(fields, messageApi, setErrors);
+    if (pago.validar() && datosOk) setPreviewVisible(true);
   };
 
   // ------------------------------
@@ -282,15 +286,19 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
     };
 
     try {
-      const res = await fetch("/api/contratos/entregar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+      const r = await pago.ejecutar(async (extra) => {
+        const res = await fetch("/api/contratos/entregar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...data, ...extra }),
+        });
+        return { ok: res.ok, data: await res.json().catch(() => ({})) };
       });
+      if (!r) return; // el usuario canceló por saldo insuficiente
+      const result = r.data;
 
-      const result = await res.json();
-
-      if (res.ok) {
+      if (r.ok) {
+        pago.limpiar();
         messageApi.success(
           `Liquidación registrada. Saldo disponible: ${truncarDosDecimalesSinRedondear(
             result.saldoDespuesQQ,
@@ -490,6 +498,8 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
       readOnly: true,
       value: formState.totalLiquidacion,
     },
+    ...pago.campos.map((c) => ({ ...c, key: c.label, listo: true })),
+    ...pago.resumen.map((c) => ({ ...c, key: c.label, listo: true })),
     {
       key: "retencion",
       label: "Retención (QOro)",
@@ -513,7 +523,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
     },
   ];
 
-  const fields = fieldsConfig.map((f) => ({
+  const fields = fieldsConfig.map((f) => f.listo ? f : ({
     ...f,
     value: formState[f.key],
     setter: f.readOnly ? () => {} : (v) => handleChange(f.key, v),
@@ -553,6 +563,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
         )}
 
         {ops.modales}
+        {pago.modalCtx}
         <Formulario
           extra={ops.barra}
           key={formState.cliente?.value || "empty"}
