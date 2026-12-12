@@ -10,12 +10,14 @@ export default function SessionTimeout({ warnBeforeSeconds = 60 }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const signOutTimeoutRef = useRef(null);
   const warnTimeoutRef = useRef(null);
+  const avisoCierreRef = useRef(null);
   const intervalRef = useRef(null);
   const [messageApi, contextHolder] = message.useMessage();
 
   useEffect(() => {
     clearTimeout(signOutTimeoutRef.current);
     clearTimeout(warnTimeoutRef.current);
+    clearTimeout(avisoCierreRef.current);
     clearInterval(intervalRef.current);
 
     // Sesión ya vencida en el servidor: cerrar el aviso y volver al login (antes quedaba pegado en 0 segundos)
@@ -49,6 +51,11 @@ export default function SessionTimeout({ warnBeforeSeconds = 60 }) {
       }, 1000);
     }, warnMs);
 
+    // Anota el cierre por inactividad en la bitácora 3 s antes: al vencer, el token ya no identifica al usuario.
+    avisoCierreRef.current = setTimeout(() => {
+      fetch("/api/auth/cierre-automatico", { method: "POST", keepalive: true }).catch(() => {});
+    }, Math.max(0, msUntilExpire - 3000));
+
     // Auto signOut al expirar
     signOutTimeoutRef.current = setTimeout(() => {
       signOut({ callbackUrl: "/login" }).catch(() => window.location.assign("/login"));
@@ -57,6 +64,7 @@ export default function SessionTimeout({ warnBeforeSeconds = 60 }) {
     return () => {
       clearTimeout(signOutTimeoutRef.current);
       clearTimeout(warnTimeoutRef.current);
+      clearTimeout(avisoCierreRef.current);
       clearInterval(intervalRef.current);
     };
   }, [session, status, warnBeforeSeconds]);

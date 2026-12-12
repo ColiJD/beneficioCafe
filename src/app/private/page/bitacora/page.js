@@ -9,8 +9,8 @@ import { BotonVer } from "@/components/BotonesAccion";
 import MapaCalor from "@/components/MapaCalor";
 import { MODULO_ETIQUETA, EVENTOS } from "@/lib/bitacoraCtx";
 
-const COLOR = { CREAR: "green", EDITAR: "blue", ANULAR: "orange", ELIMINAR: "red", LOGIN: "geekblue", LOGIN_FALLIDO: "volcano", DENEGADO: "magenta", VISITA: "default" };
-const NOMBRE = { CREAR: "Creó", EDITAR: "Editó", ANULAR: "Anuló", ELIMINAR: "Eliminó", LOGIN: "Inició sesión", LOGIN_FALLIDO: "Intento fallido", DENEGADO: "Acceso denegado", VISITA: "Entró a" };
+const COLOR = { CREAR: "green", EDITAR: "blue", ANULAR: "orange", ELIMINAR: "red", LOGIN: "geekblue", LOGIN_FALLIDO: "volcano", LOGOUT: "cyan", DENEGADO: "magenta", VISITA: "default" };
+const NOMBRE = { CREAR: "Creó", EDITAR: "Editó", ANULAR: "Anuló", ELIMINAR: "Eliminó", LOGIN: "Inició sesión", LOGIN_FALLIDO: "Intento fallido", LOGOUT: "Cerró sesión", DENEGADO: "Acceso denegado", VISITA: "Entró a" };
 const modulo = (m) => MODULO_ETIQUETA[m] ?? m ?? "—";
 const hora = (f) => new Date(f).toLocaleString("es-HN", { timeZone: "America/Tegucigalpa", dateStyle: "short", timeStyle: "medium" });
 const inicioDia = (d) => d.startOf("day").format("YYYY-MM-DDTHH:mm:ss") + "-06:00"; // Honduras (UTC-6)
