@@ -28,7 +28,10 @@ async function crearRegistro(req) {
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
     const body = await req.json();
-    const { nombre, capacidad, tipo } = body;
+    const { capacidad, tipo } = body;
+    const nombre = String(body.nombre ?? "").trim();
+
+    if (!nombre) return Response.json({ error: "El nombre de la secadora es obligatorio" }, { status: 400 });
 
     const nuevaSecadora = await prisma.secadora.create({
       data: {
