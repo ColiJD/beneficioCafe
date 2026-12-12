@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
@@ -6,7 +7,7 @@ import { pagarPendiente } from "@/lib/cajaCompra";
 
 // Paga lo pendiente de una operación (todo, o el `monto` si es un pago parcial): sale de la caja chica de hoy.
 // El segmento de la ruta es el id de la operación; `tipo` (COMPRA | LIQDEPOSITO | ENTREGA) va en el cuerpo y por defecto es COMPRA.
-export async function POST(req, { params }) {
+async function crearRegistro(req, { params }) {
   const session = await checkRole(req, ["ADMIN", "GERENCIA", "COLABORADORES"]);
   if (session instanceof Response) return session;
   try {
@@ -19,3 +20,5 @@ export async function POST(req, { params }) {
     return respuestaError(error, "Error al registrar el pago");
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

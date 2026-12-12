@@ -1,8 +1,9 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { pesoMov } from "@/lib/inventarioMov";
 
-export async function POST(req) {
+async function crearRegistro(req) {
   const sessionOrResponse = await checkRole(req, [
     "ADMIN",
     "GERENCIA",
@@ -161,3 +162,5 @@ export async function GET(req) {
     });
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

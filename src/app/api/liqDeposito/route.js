@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
@@ -10,7 +11,7 @@ import { rebajaUva } from "@/lib/rebajaUva";
 import { getEmpresa } from "@/lib/empresa";
 import { opcionActiva, OPCION_CAJA_COMPRAS, OPCION_REBAJA_UVA } from "@/lib/empresa-cliente";
 
-export async function POST(request) {
+async function crearRegistro(request) {
   const sessionOrResponse = await checkRole(request, [
     "ADMIN",
     "GERENCIA",
@@ -324,3 +325,5 @@ export async function GET(request) {
     );
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

@@ -1,10 +1,11 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { Prisma } from "@prisma/client";
 import { moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 import { bloquearDeudasComprador } from "@/lib/abonoDeuda";
 import { registrarCobro, revisarCobro } from "@/lib/cobroSalida";
-export async function POST(request) {
+async function crearRegistro(request) {
   // 1️⃣ Verificar roles
   const sessionOrResponse = await checkRole(request, [
     "ADMIN",
@@ -113,3 +114,5 @@ export async function POST(request) {
     return respuestaError(error, "Error al registrar la venta");
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);
