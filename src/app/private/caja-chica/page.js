@@ -363,6 +363,7 @@ export default function CajaChicaPage() {
 
   const cerrarDrawer = () => {
     setDrawerAbierto(false);
+    setPreviewVisible(false); // si la vista previa seguía abierta, quedaría mostrando un formulario vacío
     setDescripcion(""); // limpia el formulario y sale del modo edición
   };
 
