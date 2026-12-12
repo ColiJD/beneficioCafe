@@ -264,7 +264,19 @@ export default function CompraForm({ compraId }) {
       }),
     );
 
-  const handleConfirmar = async (arg = {}) => {
+  // Candado síncrono: el estado `submitting` tarda en aplicarse y varios clics seguidos creaban compras repetidas
+  const guardando = useRef(false);
+  const handleConfirmar = async (arg) => {
+    if (guardando.current) return;
+    guardando.current = true;
+    try {
+      await guardarCompra(arg);
+    } finally {
+      guardando.current = false;
+    }
+  };
+
+  const guardarCompra = async (arg = {}) => {
     let forzar = arg.forzar === true;
     // Antes de guardar: si lo que sale de caja hoy es más que su saldo, se avisa y el usuario decide
     const aPagar = !usaCaja ? 0 : pagoModo === "TODO" ? Math.max(compraTotal - abonoNum, 0) : pagoModo === "PARCIAL" ? pagoMontoNum : 0;
@@ -322,7 +334,7 @@ export default function CompraForm({ compraId }) {
       if (!res.ok) {
         // la caja no alcanza para el pago: se avisa y el usuario decide si sigue (la compra no se guardó)
         if (result.saldoInsuficiente) {
-          if (await preguntarSaldo(result.saldo, result.monto)) return handleConfirmar({ forzar: true });
+          if (await preguntarSaldo(result.saldo, result.monto)) return guardarCompra({ forzar: true });
           return;
         }
         throw new Error(result.error || "Error al procesar la compra");

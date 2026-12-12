@@ -21,6 +21,8 @@ import isSameOrAfter from "dayjs/plugin/isSameOrAfter";
 import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import Link from "next/link";
+import { soloCompra } from "@/lib/operacionEnUrl";
+import AvisoOperacion from "@/components/AvisoOperacion";
 import useClientAndDesktop from "@/hook/useClientAndDesktop";
 import { exportCompraDirecta, datosReciboCompra } from "@/Doc/Documentos/compra";
 import { exportVentaDirecta } from "@/Doc/Documentos/venta";
@@ -156,7 +158,7 @@ export default function RegistroMovimientos({ movimiento = "Entrada" }) {
     };
 
     const filtrados = FiltrosTarjetas(data, filtros, rangoFecha, "compraFecha");
-    setFilteredData(filtrados);
+    setFilteredData(soloCompra(filtrados));
   };
 
   useEffect(() => {
@@ -493,6 +495,7 @@ export default function RegistroMovimientos({ movimiento = "Entrada" }) {
             />
             <Divider />
 
+            <AvisoOperacion />
             {/* Tabla responsive */}
             {isMobile ? (
               <TarjetaMobile

@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { moverInventario, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
@@ -27,7 +28,7 @@ export async function GET(req) {
   }
 }
 
-export async function POST(req) {
+async function crearRegistro(req) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA", "COLABORADORES"]);
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
@@ -89,3 +90,5 @@ export async function POST(req) {
     return respuestaError(error, "Error al registrar secado");
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

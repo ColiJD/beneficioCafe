@@ -1,5 +1,6 @@
 "use client";
 
+import { coincide } from "@/lib/texto";
 import { useState, useMemo, useRef } from "react";
 import {
   Table,
@@ -70,9 +71,7 @@ export default function ReporteRegistroSalida() {
     return lista
       .filter((item) =>
         nombreFiltro
-          ? item.compradores?.compradorNombre
-              ?.toLowerCase()
-              .includes(nombreFiltro.toLowerCase())
+          ? coincide(item.compradores?.compradorNombre, nombreFiltro)
           : true,
       )
       .map((item) => ({

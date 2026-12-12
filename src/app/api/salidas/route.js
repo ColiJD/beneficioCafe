@@ -1,9 +1,10 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
 
 // Registrar nueva salida (venta/compromiso)
-export async function POST(request, req) {
+async function crearRegistro(request, req) {
   const sessionOrResponse = await checkRole(request, [
     "ADMIN",
     "GERENCIA",
@@ -137,3 +138,5 @@ export async function GET(req) {
     });
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

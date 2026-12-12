@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
@@ -6,7 +7,7 @@ import { ErrorNegocio, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventar
 import { bloquearDeudasComprador } from "@/lib/abonoDeuda";
 import { registrarCobro, revisarCobro } from "@/lib/cobroSalida";
 import { calcularCafeDesdeProducto } from "@/lib/calculoCafe";
-export async function POST(req) {
+async function crearRegistro(req) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA", "COLABORADORES"]);
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
@@ -241,3 +242,5 @@ export async function GET(req) {
     );
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

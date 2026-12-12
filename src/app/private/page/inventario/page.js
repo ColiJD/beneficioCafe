@@ -1,4 +1,5 @@
 "use client";
+import { coincide } from "@/lib/texto";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 import { useEffect, useState, useMemo } from "react";
@@ -131,7 +132,7 @@ export default function InventarioActualPage() {
   const filteredData = useMemo(() => {
     if (!searchText) return data;
     return data.filter(item => 
-      item.productName.toLowerCase().includes(searchText.toLowerCase()) ||
+      coincide(item.productName, searchText) ||
       item.productoID.toString().includes(searchText)
     );
   }, [data, searchText]);

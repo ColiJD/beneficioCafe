@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -15,7 +16,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req) {
+async function crearRegistro(req) {
   const s = await requireAdmin();
   if (s instanceof Response) return s;
   try {
@@ -40,3 +41,5 @@ export async function PATCH(req) {
     return respuestaError(error, "Error al guardar la tarifa de secado");
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);
