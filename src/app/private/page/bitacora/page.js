@@ -29,18 +29,19 @@ export default function BitacoraPage() {
   const [detalle, setDetalle] = useState(null);
   const [error, setError] = useState("");
 
-  const cargar = useCallback(async () => {
+  // liviano: refresco en vivo, solo la lista (el resumen y el mapa se piden al abrir o filtrar)
+  const cargar = useCallback(async (liviano = false) => {
     setCargando(true);
     const p = new URLSearchParams({ pagina: pag.pagina, tamano: pag.tamano });
     if (rango?.[0]) p.set("desde", inicioDia(rango[0]));
     if (rango?.[1]) p.set("hasta", finDia(rango[1]));
     for (const k of ["userId", "evento", "modulo", "q"]) if (f[k]) p.set(k, f[k]);
     try {
-      const [r, s, m] = await Promise.all([fetch("/api/bitacora?" + p), fetch("/api/bitacora?resumen=1"), fetch("/api/bitacora?mapa=1" + (f.userId ? "&userId=" + f.userId : ""))]);
+      const [r, s, m] = await Promise.all([fetch("/api/bitacora?" + p), !liviano && fetch("/api/bitacora?resumen=1"), !liviano && fetch("/api/bitacora?mapa=1" + (f.userId ? "&userId=" + f.userId : ""))]);
       if (!r.ok) throw new Error((await r.json()).error || "Error");
       setDatos(await r.json());
-      if (s.ok) setResumen(await s.json());
-      if (m.ok) setMapa(await m.json());
+      if (s?.ok) setResumen(await s.json());
+      if (m?.ok) setMapa(await m.json());
       setError("");
     } catch (e) {
       setError(e.message);
@@ -54,7 +55,8 @@ export default function BitacoraPage() {
   }, []);
   useEffect(() => {
     if (!enVivo) return;
-    const t = setInterval(cargar, 10000);
+    // cada 30 s y solo con la pestaña visible: una pestaña olvidada ya no consulta la base sin parar
+    const t = setInterval(() => { if (!document.hidden) cargar(true); }, 30000);
     return () => clearInterval(t);
   }, [enVivo, cargar]);
 
@@ -78,7 +80,7 @@ export default function BitacoraPage() {
         <Space>
           En vivo <Switch checked={enVivo} onChange={setEnVivo} />
         </Space>
-        <Button icon={<ReloadOutlined />} onClick={cargar} loading={cargando} title="Actualizar" aria-label="Actualizar" />
+        <Button icon={<ReloadOutlined />} onClick={() => cargar()} loading={cargando} title="Actualizar" aria-label="Actualizar" />
       </EncabezadoPagina>
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
