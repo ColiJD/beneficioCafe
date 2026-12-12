@@ -71,6 +71,11 @@ export const authOptions = {
       },
     }),
   ],
+  events: {
+    async signOut({ token }) {
+      await registrar({ evento: "LOGOUT", modulo: "sesion", usuario: { userId: Number(token?.id), usuario: token?.name || token?.email, rol: token?.role } });
+    },
+  },
   callbacks: {
     async jwt({ token, user, trigger, session }) {
       if (user) {

@@ -15,7 +15,7 @@ export const MODULO_ETIQUETA = {
   user_permissions: "Permisos de usuario", empresa: "Empresa", cosecha: "Cosechas",
   sesion: "Sesión", pantalla: "Pantallas",
 };
-export const EVENTOS = ["CREAR", "EDITAR", "ANULAR", "ELIMINAR", "LOGIN", "LOGIN_FALLIDO", "DENEGADO", "VISITA"];
+export const EVENTOS = ["CREAR", "EDITAR", "ANULAR", "ELIMINAR", "LOGIN", "LOGIN_FALLIDO", "LOGOUT", "DENEGADO", "VISITA"];
 
 const OCULTAR = /pass|token|hash|secret|(logo|icono)datos/i; // contraseñas, tokens e imágenes (logoDatos, iconoDatos) nunca se guardan
 const LIMITE = 4000;

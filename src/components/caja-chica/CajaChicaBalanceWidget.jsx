@@ -3,38 +3,17 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Statistic, Spin } from "antd";
 import { WalletOutlined } from "@ant-design/icons";
-import dayjs from "dayjs";
 
 export default function CajaChicaBalanceWidget({ collapsed }) {
   const [balance, setBalance] = useState(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
+  // Una sola consulta ligera: la ruta de saldo ya aplica la regla de la pantalla (saldos iniciales del día + entradas - salidas, sin anulados).
   const fetchBalance = async () => {
     try {
-      const today = dayjs().format("YYYY-MM-DD");
-      const res = await fetch(`/api/caja-chica?date=${today}`);
-      if (res.ok) {
-        const data = await res.json();
-
-        let saldoInicial = 0; // si hay varios saldos iniciales en el día, todos suman (igual que la pantalla)
-        let entradas = 0;
-        let salidas = 0;
-
-        data.forEach((mov) => {
-          if (mov.estado === "Anulado") return; // los anulados no cuentan
-          const m = parseFloat(mov.monto);
-          if (mov.tipo === "Saldo Inicial") {
-            saldoInicial += m;
-          } else if (mov.tipo === "Entrada") {
-            entradas += m;
-          } else if (mov.tipo === "Salida") {
-            salidas += m;
-          }
-        });
-
-        setBalance(saldoInicial + entradas - salidas);
-      }
+      const res = await fetch("/api/caja-chica/saldo");
+      if (res.ok) setBalance((await res.json()).saldo);
     } catch (error) {
       console.error("Error fetching balance:", error);
     } finally {
