@@ -289,6 +289,11 @@ export default function CajaChicaPage() {
   };
 
   const handleConfirmar = async () => {
+    // el formulario pudo vaciarse con la vista previa abierta: no se envía vacío
+    if (!validarDatos()) {
+      setPreviewVisible(false);
+      return;
+    }
     setSubmitting(true);
     const payload = {
       descripcion: descripcion.trim(),

@@ -43,6 +43,10 @@ async function crearRegistro(req) {
       fechaInicio 
     } = body;
 
+    if (!(Number(secadoraId) > 0) || !(Number(productoId) > 0) || !(Number(cantidadEntradaQQ) > 0)) {
+      return Response.json({ error: "Seleccione la secadora, el producto y una cantidad mayor a cero" }, { status: 400 });
+    }
+
     // Iniciar transacción: crear registro de secado, actualizar estado de secadora y afectar inventario
     const result = await prisma.$transaction(async (tx) => {
       // Primero se bloquea la secadora: si dos secados entran a la vez, el segundo espera su turno
