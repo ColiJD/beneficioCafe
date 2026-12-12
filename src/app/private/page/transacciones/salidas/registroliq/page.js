@@ -1,4 +1,6 @@
 "use client";
+import { deLaOperacion } from "@/lib/operacionEnUrl";
+import AvisoOperacion from "@/components/AvisoOperacion";
 
 import { coincide } from "@/lib/texto";
 import { useState, useMemo, useRef } from "react";
@@ -87,7 +89,8 @@ export default function ReporteLiqSalida() {
         nombreFiltro
           ? coincide(item.compradorNombre, nombreFiltro)
           : true,
-      );
+      )
+      .filter(deLaOperacion("liqSalidaID"));
   }, [data, nombreFiltro, messageApi, rangoFechas, fetchData]);
 
   const estadisticas = useMemo(() => {
@@ -337,6 +340,7 @@ export default function ReporteLiqSalida() {
             </Text>
           </div>
 
+          <AvisoOperacion />
           {isDesktop ? (
             <Table
               columns={columnasDesktop}

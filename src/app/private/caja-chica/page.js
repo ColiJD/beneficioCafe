@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   message,
   Button,
@@ -39,6 +40,7 @@ const ETIQUETA = {
   ENTREGASALIDA: "Entrega de contrato de salida",
 };
 export default function CajaChicaPage() {
+  const router = useRouter();
   const [movimientos, setMovimientos] = useState([]);
   const [selectedMovimiento, setSelectedMovimiento] = useState(null);
   const [descripcion, setDescripcion] = useState("");
@@ -269,6 +271,23 @@ export default function CajaChicaPage() {
     }
   };
 
+  // Si el movimiento pertenece a una operación (compra, liquidación, entrega...), el aviso trae el botón que lleva directo a ella
+  const mostrarError = (err, porDefecto) => {
+    messageApiRef.current.error({
+      content: (
+        <span>
+          {err.error || porDefecto}
+          {err.destino && (
+            <Button type="primary" size="small" style={{ marginLeft: 12 }} onClick={() => router.push(`${err.destino.ruta}?id=${err.destino.id}`)}>
+              Ir a la {err.destino.nombre} #{err.destino.id}
+            </Button>
+          )}
+        </span>
+      ),
+      duration: err.destino ? 12 : 8,
+    });
+  };
+
   const handleConfirmar = async () => {
     setSubmitting(true);
     const payload = {
@@ -311,8 +330,7 @@ export default function CajaChicaPage() {
         // Notificar al widget
         window.dispatchEvent(new Event("caja-chica-updated"));
       } else {
-        const err = await res.json();
-        messageApiRef.current.error(err.error || "Error al guardar");
+        mostrarError(await res.json().catch(() => ({})), "Error al guardar");
       }
     } catch {
       messageApiRef.current.error("Error de red o servidor");
@@ -352,8 +370,7 @@ export default function CajaChicaPage() {
         window.dispatchEvent(new Event("caja-chica-updated"));
       } else {
         // el servidor explica por qué no se puede y qué hacer
-        const err = await res.json().catch(() => ({}));
-        messageApiRef.current.error({ content: err.error || "No se pudo anular el movimiento", duration: 8 });
+        mostrarError(await res.json().catch(() => ({})), "No se pudo anular el movimiento");
       }
     } catch {
       messageApiRef.current.error("Error de red o servidor");

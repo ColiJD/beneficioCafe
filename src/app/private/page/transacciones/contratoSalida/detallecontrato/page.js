@@ -1,4 +1,6 @@
 "use client";
+import { deLaOperacion } from "@/lib/operacionEnUrl";
+import AvisoOperacion from "@/components/AvisoOperacion";
 import { coincide } from "@/lib/texto";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
@@ -136,7 +138,8 @@ export default function Reportedetallecontrato() {
       !nombreFiltro
         ? true
         : coincide(item.nombreCliente, nombreFiltro),
-    );
+    )
+      .filter(deLaOperacion("detalleID"));
   }, [data, nombreFiltro]);
 
   const estadisticas = useMemo(() => {
@@ -482,6 +485,7 @@ export default function Reportedetallecontrato() {
             </Text>
           </div>
 
+          <AvisoOperacion />
           {isDesktop ? (
             <Table
               columns={columnasDesktop}

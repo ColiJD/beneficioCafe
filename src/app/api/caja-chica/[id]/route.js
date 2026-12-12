@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { exigirMovimientoLibre } from "@/lib/cajaDestino";
 
 // 🟡 Actualizar movimiento
 export async function PUT(request, { params }) {
@@ -21,8 +22,7 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: "ID inválido" }, { status: 400 });
     }
 
-    const [ligado] = await prisma.$queryRaw`SELECT compraId FROM caja_chica WHERE id = ${id}`;
-    if (ligado?.compraId) throw new ErrorNegocio(`No se puede modificar ni eliminar: este movimiento pertenece a la compra directa #${ligado.compraId}. Si se registró mal, anule la compra #${ligado.compraId} en Registros > Compras (la caja recupera lo pagado) y vuelva a registrarla.`);
+    await exigirMovimientoLibre(prisma, id);
     const [{ estado }] = await prisma.$queryRaw`SELECT estado FROM caja_chica WHERE id = ${id}`;
     if (estado === "Anulado") throw new ErrorNegocio("Un movimiento anulado no se puede modificar");
     const data = await request.json();
@@ -66,8 +66,7 @@ export async function DELETE(request, { params }) {
       return NextResponse.json({ error: "ID inválido" }, { status: 400 });
     }
 
-    const [ligado] = await prisma.$queryRaw`SELECT compraId FROM caja_chica WHERE id = ${id}`;
-    if (ligado?.compraId) throw new ErrorNegocio(`No se puede modificar ni eliminar: este movimiento pertenece a la compra directa #${ligado.compraId}. Si se registró mal, anule la compra #${ligado.compraId} en Registros > Compras (la caja recupera lo pagado) y vuelva a registrarla.`);
+    await exigirMovimientoLibre(prisma, id);
     const mov = await prisma.caja_chica.findUnique({ where: { id }, select: { tipo: true, estado: true } });
     if (!mov) throw new ErrorNegocio("Movimiento no encontrado", 404);
     if (mov.estado === "Anulado") throw new ErrorNegocio("Este movimiento ya está anulado");
