@@ -1,5 +1,6 @@
 "use client";
 
+import { coincide } from "@/lib/texto";
 import { useState, useMemo } from "react";
 import { Table, Card, Typography, Divider } from "antd";
 import { UserOutlined, CalendarOutlined } from "@ant-design/icons";
@@ -33,9 +34,7 @@ export default function ReporteClientes() {
     return data.filter((item) =>
       !nombreFiltro
         ? true
-        : `${item.clienteNombre} ${item.clienteApellido}`
-            ?.toLowerCase()
-            .includes(nombreFiltro.toLowerCase()),
+        : coincide(`${item.clienteNombre} ${item.clienteApellido}`, nombreFiltro),
     );
   }, [data, nombreFiltro]);
 

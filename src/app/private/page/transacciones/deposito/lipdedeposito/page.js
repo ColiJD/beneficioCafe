@@ -1,5 +1,6 @@
 "use client";
 
+import { coincide } from "@/lib/texto";
 import { useState, useMemo } from "react";
 import {
   Table,
@@ -119,9 +120,7 @@ export default function ReporteLiquidacionDeposito() {
       }))
       .filter((item) =>
         nombreFiltro
-          ? item.nombreCliente
-              .toLowerCase()
-              .includes(nombreFiltro.toLowerCase())
+          ? coincide(item.nombreCliente, nombreFiltro)
           : true,
       );
   }, [data, nombreFiltro, messageApi, fetchData]);

@@ -1,5 +1,6 @@
 "use client";
 
+import { coincide } from "@/lib/texto";
 import { useState, useMemo } from "react";
 import { Table, Card, Typography, Divider, message } from "antd";
 import EstadisticasCards from "@/components/ReportesElement/DatosEstadisticos";
@@ -73,7 +74,7 @@ export default function ReporteContratosPendientes() {
     return Array.from(mapClientes.values()).filter((cliente) =>
       !nombreFiltro
         ? true
-        : cliente.cliente.toLowerCase().includes(nombreFiltro.toLowerCase()),
+        : coincide(cliente.cliente, nombreFiltro),
     );
   }, [data, nombreFiltro]);
 

@@ -1,4 +1,5 @@
 "use client";
+import { coincide } from "@/lib/texto";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 import { useState, useMemo, useRef } from "react";
@@ -132,9 +133,7 @@ export default function Reportedetallecontrato() {
     return lista.filter((item) =>
       !nombreFiltro
         ? true
-        : item.nombreCliente
-            ?.toLowerCase()
-            .includes(nombreFiltro.toLowerCase()),
+        : coincide(item.nombreCliente, nombreFiltro),
     );
   }, [data, nombreFiltro]);
 

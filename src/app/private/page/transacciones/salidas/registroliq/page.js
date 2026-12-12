@@ -1,5 +1,6 @@
 "use client";
 
+import { coincide } from "@/lib/texto";
 import { useState, useMemo, useRef } from "react";
 import {
   Table,
@@ -84,9 +85,7 @@ export default function ReporteLiqSalida() {
       }))
       .filter((item) =>
         nombreFiltro
-          ? item.compradorNombre
-              .toLowerCase()
-              .includes(nombreFiltro.toLowerCase())
+          ? coincide(item.compradorNombre, nombreFiltro)
           : true,
       );
   }, [data, nombreFiltro, messageApi, rangoFechas, fetchData]);
