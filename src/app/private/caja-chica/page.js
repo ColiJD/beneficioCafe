@@ -12,6 +12,7 @@ import {
   Spin,
   Modal,
   InputNumber,
+  Radio,
   Drawer,
   Segmented,
 } from "antd";
@@ -87,6 +88,7 @@ export default function CajaChicaPage() {
   const [pendientes, setPendientes] = useState([]);
   const [pagando, setPagando] = useState(null); // { tipo, id, cliente, pendiente, cobrar }
   const [montoPago, setMontoPago] = useState(0);
+  const [enCaja, setEnCaja] = useState(true); // false: se pagó/cobró por transferencia u otro medio, sin mover la caja chica
 
   const cargarPendientes = async () => {
     try {
@@ -104,7 +106,7 @@ export default function CajaChicaPage() {
       const res = await fetch(`/api/caja-chica/pendientes/${pagando.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tipo: pagando.tipo, monto: montoPago, confirmarSinSaldo: forzar }),
+        body: JSON.stringify({ tipo: pagando.tipo, monto: montoPago, confirmarSinSaldo: forzar, enCaja }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -120,7 +122,7 @@ export default function CajaChicaPage() {
         }
         return messageApiRef.current.error(err.error || "Error al registrar el pago");
       }
-      messageApiRef.current.success("Pago registrado en la caja chica");
+      messageApiRef.current.success(enCaja ? "Pago registrado en la caja chica" : "Pago registrado fuera de la caja chica");
       setPagando(null);
       await Promise.all([cargarMovimientos(), cargarPendientes()]);
       window.dispatchEvent(new Event("caja-chica-updated"));
@@ -409,7 +411,7 @@ export default function CajaChicaPage() {
               ? "bg-green-100 text-green-800"
               : t === "Salida"
                 ? "bg-red-100 text-red-800"
-                : "bg-blue-100 text-blue-800"
+                : t.endsWith("externo") ? "bg-gray-100 text-gray-700" : "bg-blue-100 text-blue-800"
           }`}
         >
           {t}
@@ -428,7 +430,7 @@ export default function CajaChicaPage() {
       key: "acciones",
       render: (_, record) => record.estado === "Anulado" ? null : (
         <Space size="small">
-          <BotonEditar onClick={() => handleEdit(record)} />
+          {!record.tipo.endsWith("externo") && <BotonEditar onClick={() => handleEdit(record)} />}
           <ProtectedButton accion="eliminar"><Popconfirm
             title="¿Anular movimiento?"
             description="Queda en la tabla como Anulado y deja de contar en el saldo."
@@ -596,7 +598,7 @@ export default function CajaChicaPage() {
                 key: "pagar",
                 render: (_, r) => (
                   <ProtectedButton accion="crear">
-                    <Button type="primary" size="small" onClick={() => { setPagando(r); setMontoPago(r.pendiente); }}>
+                    <Button type="primary" size="small" onClick={() => { setPagando(r); setMontoPago(r.pendiente); setEnCaja(true); }}>
                       {r.cobrar ? "Cobrar" : "Pagar"}
                     </Button>
                   </ProtectedButton>
@@ -615,7 +617,7 @@ export default function CajaChicaPage() {
         onOk={() => pagarPendiente()}
         onCancel={() => setPagando(null)}
       >
-        <p>Pendiente: L. {formatNumber(pagando?.pendiente ?? 0)}. {pagando?.cobrar ? "Puede cobrar todo o una parte; el cobro entra a la caja chica de hoy." : "Puede pagar todo o una parte; el pago sale de la caja chica de hoy."}</p>
+        <p>Pendiente: L. {formatNumber(pagando?.pendiente ?? 0)}. {pagando?.cobrar ? "Puede cobrar todo o una parte." : "Puede pagar todo o una parte."}</p>
         <InputNumber
           value={montoPago}
           onChange={(v) => setMontoPago(v ?? 0)}
@@ -625,6 +627,10 @@ export default function CajaChicaPage() {
           addonBefore="L."
           style={{ width: "100%" }}
         />
+        <Radio.Group value={enCaja} onChange={(e) => setEnCaja(e.target.value)} style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 4 }}>
+          <Radio value={true}>{pagando?.cobrar ? "Entra a la caja chica de hoy" : "Sale de la caja chica de hoy"}</Radio>
+          <Radio value={false}>Fuera de la caja chica (transferencia u otro medio)</Radio>
+        </Radio.Group>
       </Modal>
 
       {/* Tabla */}

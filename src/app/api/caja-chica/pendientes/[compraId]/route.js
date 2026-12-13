@@ -13,8 +13,8 @@ async function crearRegistro(req, { params }) {
   try {
     const id = Number((await params).compraId);
     if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
-    const { tipo = "COMPRA", monto, confirmarSinSaldo } = await req.json().catch(() => ({}));
-    const mov = await prisma.$transaction((tx) => pagarPendiente(tx, tipo, id, monto, session.user.id, confirmarSinSaldo === true), TX_ESPERA);
+    const { tipo = "COMPRA", monto, confirmarSinSaldo, enCaja } = await req.json().catch(() => ({}));
+    const mov = await prisma.$transaction((tx) => pagarPendiente(tx, tipo, id, monto, session.user.id, confirmarSinSaldo === true, enCaja !== false), TX_ESPERA);
     return NextResponse.json(mov, { status: 201 });
   } catch (error) {
     return respuestaError(error, "Error al registrar el pago");
