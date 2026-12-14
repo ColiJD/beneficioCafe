@@ -22,13 +22,15 @@ export async function GET(req) {
     })));
     const lotes = await prisma.$queryRaw`
       SELECT l.loteID, l.codigo, l.fecha, l.origen, l.estado, l.variedadID, l.calidadID, l.fincaID, l.clienteID, l.observaciones, l.cantidadQQ, l.saldoQQ, l.humedad, l.pesoRecibido, l.unidadPeso, l.responsable, l.imperfectoPct, l.imperfectoPeso, l.exportablePct, l.exportablePeso, l.rendimiento, l.cerezaSecaPct, l.cerezaSecaPeso, l.cascaraPct, l.cascaraPeso, l.granoPeladoPct, l.granoPeladoPeso, l.tazaLimpias, l.tazaDanio, l.descripcionDanio, p.productName AS producto,
+             (SELECT a.totalDefectos FROM analisis_defecto a WHERE a.loteID = l.loteID AND a.estado = 'Activo' ORDER BY a.analisisID DESC LIMIT 1) AS defectosTotal,
+             (SELECT a.muestraG FROM analisis_defecto a WHERE a.loteID = l.loteID AND a.estado = 'Activo' ORDER BY a.analisisID DESC LIMIT 1) AS defectosMuestraG,
              v.nombre AS variedad, q.nombre AS calidad, f.nombre AS finca,
              TRIM(CONCAT(COALESCE(cl.clienteNombre, ''), ' ', COALESCE(cl.clienteApellido, ''))) AS cliente, co.compradorNombre AS comprador
       FROM lote l JOIN producto p ON p.productID = l.productoID
       LEFT JOIN cliente cl ON cl.clienteID = l.clienteID LEFT JOIN compradores co ON co.compradorId = l.compradorID
       LEFT JOIN variedad v ON v.variedadID = l.variedadID LEFT JOIN calidad q ON q.calidadID = l.calidadID LEFT JOIN finca f ON f.fincaID = l.fincaID
       ORDER BY l.loteID DESC LIMIT 200`;
-    return Response.json({ pendientes, lotes: lotes.map((l) => ({ ...l, cantidadQQ: Number(l.cantidadQQ), saldoQQ: Number(l.saldoQQ), humedad: l.humedad == null ? null : Number(l.humedad), pesoRecibido: l.pesoRecibido == null ? null : Number(l.pesoRecibido), ...Object.fromEntries(["imperfectoPct", "imperfectoPeso", "exportablePct", "exportablePeso", ...CAMPOS_SECO.filter((k) => k !== "descripcionDanio")].map((k) => [k, l[k] == null ? null : Number(l[k])])) })) });
+    return Response.json({ pendientes, lotes: lotes.map((l) => ({ ...l, cantidadQQ: Number(l.cantidadQQ), saldoQQ: Number(l.saldoQQ), humedad: l.humedad == null ? null : Number(l.humedad), defectosTotal: l.defectosTotal == null ? null : Number(l.defectosTotal), defectosMuestraG: l.defectosMuestraG == null ? null : Number(l.defectosMuestraG), pesoRecibido: l.pesoRecibido == null ? null : Number(l.pesoRecibido), ...Object.fromEntries(["imperfectoPct", "imperfectoPeso", "exportablePct", "exportablePeso", ...CAMPOS_SECO.filter((k) => k !== "descripcionDanio")].map((k) => [k, l[k] == null ? null : Number(l[k])])) })) });
   } catch (e) {
     return respuestaError(e, "Error al obtener los ingresos por clasificar");
   }

@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Table, Button, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Timeline, Steps, message } from "antd";
+import { Table, Button, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Timeline, Steps, Radio, message } from "antd";
 import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
 import usePermisos from "@/components/usePermisos";
 import { fetchCache } from "@/lib/consultas";
 import { puedeEnModulo } from "@/lib/modulos";
+import { DEFECTOS, MUESTRAS_G } from "@/lib/defectos";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
@@ -29,6 +30,7 @@ export default function ClasificarPage() {
   const [verAnulados, setVerAnulados] = useState(false); // los lotes anulados no estorban en la lista: se ven solo si se pide
   const [traza, setTraza] = useState(null); // historia del lote que se está consultando
   const [cuadre, setCuadre] = useState([]); // inventario contra lotes, por producto
+  const [def, setDef] = useState(null); // análisis de defectos del lote elegido: { lote, historial, form }
   const [msg, ctx] = message.useMessage();
 
   // Si una consulta falla se avisa (antes la lista quedaba vacía sin explicación).
@@ -99,6 +101,34 @@ export default function ClasificarPage() {
     setTraza(d);
   };
 
+  const abrirDefectos = async (l) => {
+    const r = await fetch(`/api/clasificar/${l.loteID}/defectos`);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return msg.error(d.error || "No se pudo consultar los análisis");
+    setDef({ lote: l, historial: d, form: { muestraG: null, responsable: "", observaciones: "", defectos: {} } });
+  };
+  const sumaDef = (g) => DEFECTOS[g].reduce((t, [k]) => t + (Number(def?.form.defectos[k]) || 0), 0);
+  const guardarDefectos = async () => {
+    if (!def.form.muestraG) return msg.error("Seleccione el peso de la muestra");
+    setGuardando(true);
+    try {
+      const res = await fetch(`/api/clasificar/${def.lote.loteID}/defectos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(def.form) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return msg.error(d.error || "Error");
+      msg.success(`Análisis guardado: ${d.totalDefectos} defectos`);
+      setDef(null);
+      cargar();
+    } finally {
+      setGuardando(false);
+    }
+  };
+  const anularAnalisis = async (a) => {
+    const res = await fetch(`/api/clasificar/${def.lote.loteID}/defectos/${a.analisisID}`, { method: "DELETE" });
+    if (!res.ok) return msg.error((await res.json().catch(() => ({}))).error || "Error");
+    msg.success("Análisis anulado");
+    setDef(null);
+    cargar();
+  };
   const puedeCrear = puedeEnModulo(acc, "clasificar", "crear");
   const puedeEditar = puedeEnModulo(acc, "clasificar", "editar");
   const puedeAnular = puedeEnModulo(acc, "clasificar", "eliminar");
@@ -124,12 +154,14 @@ export default function ClasificarPage() {
     { title: "Responsable", dataIndex: "responsable", render: (v) => v ?? "—" },
     { title: "Imperfecto", render: (_, l) => pctPeso(l.imperfectoPct, l.imperfectoPeso, l.unidadPeso) },
     { title: "Exportable", render: (_, l) => pctPeso(l.exportablePct, l.exportablePeso, l.unidadPeso) },
+    { title: "Defectos", dataIndex: "defectosTotal", align: "right", render: (v, l) => (v == null ? "—" : `${v} (${l.defectosMuestraG} g)`) },
     { title: "QQ", dataIndex: "cantidadQQ", align: "right", render: qq },
     { title: "Saldo QQ", dataIndex: "saldoQQ", align: "right", render: qq },
     {
       title: "", render: (_, l) => (
         <Space size="small">
           <Button size="small" onClick={() => verTraza(l)}>Trazabilidad</Button>
+          {l.origen !== "SALDO_ANTERIOR" && l.estado !== "Anulado" && <Button size="small" onClick={() => abrirDefectos(l)}>Defectos</Button>}
           {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeEditar && <Button size="small" onClick={() => editar(l)}>Modificar</Button>}
           {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeAnular && (
             <Popconfirm title={`¿Anular el lote ${l.codigo}?`} description="El café vuelve a Por clasificar. Solo se puede si el lote no se ha usado." okText="Anular" cancelText="No" onConfirm={() => anular(l)}>
@@ -168,6 +200,53 @@ export default function ClasificarPage() {
           </>
         ) },
       ]} />
+      <Modal open={!!def} title={def ? `Defectos · ${def.lote.codigo} · ${def.lote.producto}` : ""} width={760} onCancel={() => setDef(null)}
+        footer={[<Button key="c" onClick={() => setDef(null)}>Cerrar</Button>, puedeCrear && <Button key="g" type="primary" loading={guardando} disabled={!def?.form.muestraG} onClick={guardarDefectos}>Guardar análisis</Button>]}>
+        {def && (
+          <>
+            <p><b>Paso 1 — Peso de muestra del análisis:</b></p>
+            <Radio.Group value={def.form.muestraG} onChange={(e) => setDef({ ...def, form: { ...def.form, muestraG: e.target.value } })}>
+              {MUESTRAS_G.map((g) => <Radio key={g} value={g}>{g} gramos</Radio>)}
+            </Radio.Group>
+            <div style={{ display: "flex", gap: 24, marginTop: 12, opacity: def.form.muestraG ? 1 : 0.5 }}>
+              {[["P", "Defectos primarios"], ["S", "Defectos secundarios"]].map(([g, titulo]) => (
+                <div key={g} style={{ flex: 1 }}>
+                  <p><b>{titulo}</b></p>
+                  {DEFECTOS[g].map(([k, nombre]) => (
+                    <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 8 }}>
+                      <span>{nombre}</span>
+                      <InputNumber min={0} precision={0} size="small" style={{ width: 90 }} disabled={!def.form.muestraG} placeholder="Dato" value={def.form.defectos[k]} onChange={(v) => setDef({ ...def, form: { ...def.form, defectos: { ...def.form.defectos, [k]: v } } })} />
+                    </div>
+                  ))}
+                  <p><b>Subtotal {g === "P" ? "primarios" : "secundarios"}: {sumaDef(g)}</b></p>
+                </div>
+              ))}
+            </div>
+            <p><b>Total general de defectos: {sumaDef("P") + sumaDef("S")}</b></p>
+            <p style={{ marginTop: 8 }}>Responsable del análisis</p>
+            <Input maxLength={100} placeholder="Si lo deja vacío, será su usuario" value={def.form.responsable} onChange={(e) => setDef({ ...def, form: { ...def.form, responsable: e.target.value } })} />
+            <p style={{ marginTop: 8 }}>Observaciones (opcional)</p>
+            <Input.TextArea rows={2} maxLength={200} value={def.form.observaciones} onChange={(e) => setDef({ ...def, form: { ...def.form, observaciones: e.target.value } })} />
+            {def.historial.length > 0 && (
+              <>
+                <p style={{ marginTop: 16 }}><b>Análisis anteriores</b></p>
+                <Table rowKey="analisisID" size="small" pagination={false} dataSource={def.historial}
+                  columns={[
+                    { title: "Fecha", dataIndex: "fecha", render: dia },
+                    { title: "Muestra", dataIndex: "muestraG", render: (v) => `${v} g` },
+                    { title: "Primarios", dataIndex: "totalPrimarios", align: "right" },
+                    { title: "Secundarios", dataIndex: "totalSecundarios", align: "right" },
+                    { title: "Total", dataIndex: "totalDefectos", align: "right" },
+                    { title: "Responsable", dataIndex: "responsable" },
+                    { title: "", render: (_, a) => (a.estado === "Anulado" ? <Tag color="red">Anulado</Tag> : puedeAnular && (
+                      <Popconfirm title="¿Anular este análisis?" okText="Anular" cancelText="No" onConfirm={() => anularAnalisis(a)}><Button size="small" danger>Anular</Button></Popconfirm>
+                    )) },
+                  ]} />
+              </>
+            )}
+          </>
+        )}
+      </Modal>
       <Modal open={!!traza} title={traza ? `Trazabilidad · ${traza.lote.codigo}` : ""} footer={null} width={720} onCancel={() => setTraza(null)}>
         {traza && (
           <>

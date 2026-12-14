@@ -56,6 +56,7 @@ export async function DELETE(req, { params }) {
       if (derivados) throw new ErrorNegocio(`El lote ${l.codigo} ya tiene lotes de café seco: anule primero ese secado`);
       if (l.referenciaTipo === "LOTE") await moverLote(tx, l.referenciaID, Number(l.cantidadQQ));
       await tx.lote.update({ where: { loteID: l.loteID }, data: { saldoQQ: 0, estado: "Anulado" } });
+      await tx.$executeRaw`UPDATE analisis_defecto SET estado = 'Anulado' WHERE loteID = ${l.loteID} AND estado <> 'Anulado'`; // sus análisis de defectos se anulan con él
     }, TX_ESPERA);
     return Response.json({ message: "Lote anulado" });
   } catch (e) {
