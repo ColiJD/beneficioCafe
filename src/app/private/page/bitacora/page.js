@@ -9,8 +9,8 @@ import { BotonVer } from "@/components/BotonesAccion";
 import MapaCalor from "@/components/MapaCalor";
 import { MODULO_ETIQUETA, EVENTOS } from "@/lib/bitacoraCtx";
 
-const COLOR = { CREAR: "green", EDITAR: "blue", ANULAR: "orange", ELIMINAR: "red", LOGIN: "geekblue", LOGIN_FALLIDO: "volcano", DENEGADO: "magenta", VISITA: "default" };
-const NOMBRE = { CREAR: "Creó", EDITAR: "Editó", ANULAR: "Anuló", ELIMINAR: "Eliminó", LOGIN: "Inició sesión", LOGIN_FALLIDO: "Intento fallido", DENEGADO: "Acceso denegado", VISITA: "Entró a" };
+const COLOR = { CREAR: "green", EDITAR: "blue", ANULAR: "orange", ELIMINAR: "red", LOGIN: "geekblue", LOGIN_FALLIDO: "volcano", LOGOUT: "cyan", DENEGADO: "magenta", VISITA: "default" };
+const NOMBRE = { CREAR: "Creó", EDITAR: "Editó", ANULAR: "Anuló", ELIMINAR: "Eliminó", LOGIN: "Inició sesión", LOGIN_FALLIDO: "Intento fallido", LOGOUT: "Cerró sesión", DENEGADO: "Acceso denegado", VISITA: "Entró a" };
 const modulo = (m) => MODULO_ETIQUETA[m] ?? m ?? "—";
 const hora = (f) => new Date(f).toLocaleString("es-HN", { timeZone: "America/Tegucigalpa", dateStyle: "short", timeStyle: "medium" });
 const inicioDia = (d) => d.startOf("day").format("YYYY-MM-DDTHH:mm:ss") + "-06:00"; // Honduras (UTC-6)
@@ -30,22 +30,28 @@ export default function BitacoraPage() {
   const [error, setError] = useState("");
 
   const opcionesCargadas = useRef(false);
-  const cargar = useCallback(async () => {
+  // liviano: refresco en vivo, solo la lista (el resumen y el mapa se piden al abrir o filtrar)
+  const cargar = useCallback(async (liviano = false) => {
     setCargando(true);
     const p = new URLSearchParams({ pagina: pag.pagina, tamano: pag.tamano });
     if (rango?.[0]) p.set("desde", inicioDia(rango[0]));
     if (rango?.[1]) p.set("hasta", finDia(rango[1]));
     for (const k of ["userId", "evento", "modulo", "q"]) if (f[k]) p.set(k, f[k]);
-    p.set("todo", 1); // una sola petición trae la lista, el resumen y el mapa
-    if (!opcionesCargadas.current) p.set("opciones", 1);
+    if (!liviano) { // una sola petición trae la lista, el resumen y el mapa; el refresco en vivo pide solo la lista
+      p.set("todo", 1);
+      if (!opcionesCargadas.current) p.set("opciones", 1);
+    }
     try {
       const r = await fetch("/api/bitacora?" + p);
       if (!r.ok) throw new Error((await r.json()).error || "Error");
       const d = await r.json();
-      setDatos(d.lista);
-      setResumen(d.resumen);
-      setMapa(d.mapa);
-      if (d.opciones) { setOpciones(d.opciones); opcionesCargadas.current = true; }
+      if (liviano) setDatos(d);
+      else {
+        setDatos(d.lista);
+        setResumen(d.resumen);
+        setMapa(d.mapa);
+        if (d.opciones) { setOpciones(d.opciones); opcionesCargadas.current = true; }
+      }
       setError("");
     } catch (e) {
       setError(e.message);
@@ -56,7 +62,8 @@ export default function BitacoraPage() {
   useEffect(() => { cargar(); }, [cargar]);
   useEffect(() => {
     if (!enVivo) return;
-    const t = setInterval(cargar, 10000);
+    // cada 30 s y solo con la pestaña visible: una pestaña olvidada ya no consulta la base sin parar
+    const t = setInterval(() => { if (!document.hidden) cargar(true); }, 30000);
     return () => clearInterval(t);
   }, [enVivo, cargar]);
 
@@ -80,7 +87,7 @@ export default function BitacoraPage() {
         <Space>
           En vivo <Switch checked={enVivo} onChange={setEnVivo} />
         </Space>
-        <Button icon={<ReloadOutlined />} onClick={cargar} loading={cargando} title="Actualizar" aria-label="Actualizar" />
+        <Button icon={<ReloadOutlined />} onClick={() => cargar()} loading={cargando} title="Actualizar" aria-label="Actualizar" />
       </EncabezadoPagina>
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>

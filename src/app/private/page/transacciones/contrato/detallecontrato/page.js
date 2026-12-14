@@ -1,4 +1,7 @@
 "use client";
+import { deLaOperacion } from "@/lib/operacionEnUrl";
+import AvisoOperacion from "@/components/AvisoOperacion";
+import { coincide } from "@/lib/texto";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 import { useState, useMemo, useRef } from "react";
@@ -132,10 +135,9 @@ export default function Reportedetallecontrato() {
     return lista.filter((item) =>
       !nombreFiltro
         ? true
-        : item.nombreCliente
-            ?.toLowerCase()
-            .includes(nombreFiltro.toLowerCase()),
-    );
+        : coincide(item.nombreCliente, nombreFiltro),
+    )
+      .filter(deLaOperacion("detalleID"));
   }, [data, nombreFiltro]);
 
   const estadisticas = useMemo(() => {
@@ -481,6 +483,7 @@ export default function Reportedetallecontrato() {
             </Text>
           </div>
 
+          <AvisoOperacion />
           {isDesktop ? (
             <Table
               columns={columnasDesktop}

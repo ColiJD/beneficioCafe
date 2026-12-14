@@ -390,7 +390,10 @@ export default function PrestamosCompradores() {
                     style={{ width: "100%" }}
                     options={compradores.map(c => ({ label: c.compradorNombre, value: c.compradorId }))}
                     onChange={cargarDatos}
-                    filterOption={(input, option) => (option?.label ?? "").toLowerCase().includes(input.toLowerCase())}
+                    filterOption={(input, option) => {
+                      const sinAcentos = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+                      return sinAcentos(option?.label ?? "").includes(sinAcentos(input));
+                    }}
                   />
                 </Col>
                 <Col xs={24} md={12}>

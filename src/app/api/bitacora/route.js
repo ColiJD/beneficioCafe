@@ -1,20 +1,6 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { requireAdmin } from "@/lib/permisos";
-import { registrar } from "@/lib/bitacora";
-import { moduloDeRuta } from "@/lib/modulos";
 import prisma from "@/lib/prisma";
 import { respuestaError } from "@/lib/inventarioMov";
-
-// Cualquier usuario con sesión registra su propia visita a una pantalla (lo llama el layout privado).
-export async function POST(req) {
-  const session = await getServerSession(authOptions);
-  if (!session) return Response.json({ error: "No autenticado" }, { status: 401 });
-  const { ruta } = await req.json().catch(() => ({}));
-  if (typeof ruta !== "string" || !ruta.startsWith("/private")) return Response.json({ error: "Ruta no válida" }, { status: 400 });
-  await registrar({ evento: "VISITA", modulo: "pantalla", ruta: ruta.slice(0, 200), detalle: { modulo: moduloDeRuta(ruta) } });
-  return new Response(null, { status: 204 });
-}
 
 const fecha = (v) => {
   const d = v ? new Date(v) : null;
@@ -32,7 +18,7 @@ async function opciones() {
   return { usuarios, modulos: modulos.map((m) => m.modulo) };
 }
 
-// Mapa de calor: por día (hora de Honduras, UTC-6), usuarios distintos y eventos de entrada (inicios de sesión y visitas).
+// Mapa de calor: por día (hora de Honduras, UTC-6), usuarios distintos y eventos de entrada (inicios de sesión).
 async function mapa(p) {
   const desde = new Date(Date.now() - 190 * 24 * 3600 * 1000);
   const uid = Number(p.get("userId")) || null;
@@ -40,7 +26,7 @@ async function mapa(p) {
     SELECT DATE_FORMAT(CONVERT_TZ(fecha, '+00:00', '-06:00'), '%Y-%m-%d') AS dia,
            COUNT(DISTINCT userId) AS usuarios, COUNT(*) AS eventos
     FROM bitacora
-    WHERE evento IN ('LOGIN', 'VISITA') AND userId IS NOT NULL AND fecha >= ${desde}
+    WHERE evento = 'LOGIN' AND userId IS NOT NULL AND fecha >= ${desde}
       AND (${uid} IS NULL OR userId = ${uid})
     GROUP BY dia`;
   return filas.map((f) => ({ dia: f.dia, usuarios: Number(f.usuarios), eventos: Number(f.eventos) }));

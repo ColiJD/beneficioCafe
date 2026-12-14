@@ -12,7 +12,25 @@ export { MODULOS };
  * se configuran como los de cualquier rol (por defecto ninguno).
  * Devuelve { admin, roles, permisos: { modulo: { ver, editar, origen: [] } } }
  */
-export async function getPermisos(userId, { sinDirectos = false } = {}) {
+// Cada petición a la API pide los permisos: se guardan 15 s en memoria para no saturar las conexiones a la base.
+// shortcut: la memoria es por instancia; en otra instancia un cambio de permisos tarda hasta 15 s, o se espera ese tiempo.
+const TTL_MS = 15000;
+const cache = new Map();
+/** Vacía la memoria de permisos: llamar tras cambiar roles, permisos o usuarios (surte efecto de inmediato en esta instancia). */
+export const limpiarCachePermisos = () => cache.clear();
+
+export async function getPermisos(userId, opciones = {}) {
+  const k = `${Number(userId)}|${opciones.sinDirectos ? 1 : 0}`;
+  const hit = cache.get(k);
+  if (hit && hit.vence > Date.now()) return structuredClone(hit.valor);
+  const valor = await leerPermisos(userId, opciones);
+  if (!valor) return valor; // usuario que no existe: no se guarda, así uno recién creado entra de inmediato
+  if (cache.size > 500) cache.clear();
+  cache.set(k, { valor, vence: Date.now() + TTL_MS });
+  return structuredClone(valor);
+}
+
+async function leerPermisos(userId, { sinDirectos = false } = {}) {
   const id = Number(userId);
   // Una sola consulta (se ejecuta en cada petición a la API): permisos de cada rol del usuario
   // (principal + extras; un rol sin permisos viene con modulo NULL) y sus permisos directos.

@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import { MODULOS, getPermisos, limpiarDirectos, requireAdmin } from "@/lib/permisos";
+import { MODULOS, getPermisos, limpiarCachePermisos, limpiarDirectos, requireAdmin } from "@/lib/permisos";
 
 // GET ?userId= → ficha: permisos efectivos (con origen), roles extra y permisos directos
 export async function GET(req) {
@@ -40,5 +40,6 @@ export async function PUT(req) {
       data: limpiarDirectos(permisos).map((p) => ({ ...p, userId })),
     }),
   ]);
+  limpiarCachePermisos();
   return NextResponse.json({ ok: true });
 }

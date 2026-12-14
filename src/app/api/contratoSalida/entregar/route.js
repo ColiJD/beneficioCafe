@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 import { checkRole } from "@/lib/checkRole";
@@ -6,7 +7,7 @@ import { descontarLotes, trazabilidadActiva } from "@/lib/lotes";
 import { bloquearDeudasComprador } from "@/lib/abonoDeuda";
 import { registrarCobro, revisarCobro } from "@/lib/cobroSalida";
 
-export async function POST(request) {
+async function crearRegistro(request) {
   // 🔹 Verificar rol usando el request correcto
   const sessionOrResponse = await checkRole(request, [
     "ADMIN",
@@ -163,3 +164,5 @@ export async function POST(request) {
     return respuestaError(error, "Error al registrar la entrega");
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

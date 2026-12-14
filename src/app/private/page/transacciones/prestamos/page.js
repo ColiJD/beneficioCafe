@@ -417,7 +417,10 @@ export default function PrestamosGeneral() {
                     style={{ width: "100%" }}
                     options={clientes.map(c => ({ label: `${c.clienteNombre} ${c.clienteApellido}`, value: c.clienteID }))}
                     onChange={cargarPrestamos}
-                    filterOption={(input, option) => (option?.label ?? "").toLowerCase().includes(input.toLowerCase())}
+                    filterOption={(input, option) => {
+                      const sinAcentos = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+                      return sinAcentos(option?.label ?? "").includes(sinAcentos(input));
+                    }}
                   />
                 </Col>
                 <Col xs={24} md={12}>

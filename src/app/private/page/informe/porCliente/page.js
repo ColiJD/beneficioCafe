@@ -514,7 +514,10 @@ export default function MovimientosComprasPage() {
                 style={{ width: "100%" }}
                 placeholder="Seleccione un cliente"
                 showSearch
-                optionFilterProp="label"
+                filterOption={(input, option) => {
+                  const sinAcentos = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+                  return sinAcentos(String(option?.label ?? "")).includes(sinAcentos(input));
+                }}
                 value={clienteID}
                 onChange={setClienteID}
                 options={clientes.map((c) => ({

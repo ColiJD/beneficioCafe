@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import { limpiarPermisos, requireAdmin } from "@/lib/permisos";
+import { limpiarCachePermisos, limpiarPermisos, requireAdmin } from "@/lib/permisos";
 
 // GET → roles con sus permisos (+ lista de módulos disponibles)
 export async function GET() {
@@ -12,13 +12,15 @@ export async function GET() {
   return NextResponse.json(roles);
 }
 
-const guardar = (roleId, permisos = []) =>
-  prisma.$transaction([
+const guardar = async (roleId, permisos = []) => {
+  await prisma.$transaction([
     prisma.role_permissions.deleteMany({ where: { roleId } }),
     prisma.role_permissions.createMany({
       data: limpiarPermisos(permisos).map((p) => ({ ...p, roleId })),
     }),
   ]);
+  limpiarCachePermisos();
+};
 
 // POST → crear rol { roleName, permisos: [{modulo, puedeVer, puedeCrear, puedeEditar, puedeEliminar}] }
 export async function POST(req) {
@@ -77,5 +79,6 @@ export async function DELETE(req) {
       { status: 409 },
     );
   await prisma.roles.delete({ where: { roleId } });
+  limpiarCachePermisos();
   return NextResponse.json({ ok: true });
 }

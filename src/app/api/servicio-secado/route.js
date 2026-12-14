@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import { checkRole } from "@/lib/checkRole";
 import { respuestaError } from "@/lib/inventarioMov";
 import { getPermisos } from "@/lib/permisos";
@@ -39,7 +40,7 @@ export async function GET(req) {
   }
 }
 
-export async function POST(req) {
+async function crearRegistro(req) {
   const s = await checkRole(req);
   if (s instanceof Response) return s;
   try {
@@ -50,3 +51,5 @@ export async function POST(req) {
     return respuestaError(error, "Error al recibir el café para secado");
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

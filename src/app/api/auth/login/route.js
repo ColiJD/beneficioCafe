@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { requireAdmin } from "@/lib/permisos";
+import { limpiarCachePermisos, requireAdmin } from "@/lib/permisos";
 
 // Administración de usuarios: solo ADMIN. La ruta está fuera del middleware (/api/auth), así que se valida aquí.
 
@@ -61,6 +61,7 @@ export async function PUT(req) {
       include: { roles: true },
       omit: { userPassword: true },
     });
+    limpiarCachePermisos(); // el rol principal cambió
 
     return NextResponse.json(updatedUser);
   } catch (error) {
@@ -89,6 +90,7 @@ export async function DELETE(req) {
     await prisma.users.delete({
       where: { userId: Number(userId) },
     });
+    limpiarCachePermisos();
 
     return NextResponse.json({ message: "Usuario eliminado correctamente" });
   } catch (error) {

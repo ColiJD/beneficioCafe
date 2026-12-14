@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { consumirParaSecado, trazabilidadActiva } from "@/lib/lotes";
@@ -31,7 +32,7 @@ export async function GET(req) {
   }
 }
 
-export async function POST(req) {
+async function crearRegistro(req) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA", "COLABORADORES"]);
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
@@ -46,6 +47,10 @@ export async function POST(req) {
       observaciones, 
       fechaInicio 
     } = body;
+
+    if (!(Number(secadoraId) > 0) || !(Number(productoId) > 0) || !(Number(cantidadEntradaQQ) > 0)) {
+      return Response.json({ error: "Seleccione la secadora, el producto y una cantidad mayor a cero" }, { status: 400 });
+    }
 
     // Con trazabilidad, el café a secar sale de un lote clasificado.
     const conLote = await trazabilidadActiva();
@@ -101,3 +106,5 @@ export async function POST(req) {
     return respuestaError(error, "Error al registrar secado");
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

@@ -3,7 +3,10 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../setup/db.mjs";
-import { getPermisos } from "@/lib/permisos";
+import { getPermisos as getPermisosConCache, limpiarCachePermisos } from "@/lib/permisos";
+
+// Las pruebas cambian la base directamente (sin pasar por la API que vacía la memoria de permisos): leen siempre al día.
+const getPermisos = (...a) => (limpiarCachePermisos(), getPermisosConCache(...a));
 
 const SUFIJO = Date.now();
 let rolA, rolB, user, admin;
@@ -89,4 +92,18 @@ test("con el rol ADMIN extra, el usuario es admin pero no gana otros módulos", 
 
 test("usuario inexistente devuelve null", async () => {
   assert.equal(await getPermisos(-1), null);
+});
+
+test("la memoria guarda los permisos hasta que se vacía", async () => {
+  limpiarCachePermisos();
+  assert.equal((await getPermisosConCache(user.userId)).admin, false);
+  await prisma.user_roles.create({ data: { userId: user.userId, roleId: admin.roleId } });
+  try {
+    assert.equal((await getPermisosConCache(user.userId)).admin, false); // sigue la copia guardada
+    limpiarCachePermisos();
+    assert.equal((await getPermisosConCache(user.userId)).admin, true); // vaciada: lee la base
+  } finally {
+    await prisma.user_roles.delete({ where: { userId_roleId: { userId: user.userId, roleId: admin.roleId } } });
+    limpiarCachePermisos();
+  }
 });

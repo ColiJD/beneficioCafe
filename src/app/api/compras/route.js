@@ -10,6 +10,7 @@ import { avisarSaldo, salidaPorCompra, validarPagoCaja } from "@/lib/cajaCompra"
 import { getPermisos } from "@/lib/permisos";
 import { puedeEnModulo } from "@/lib/modulos";
 import { Prisma } from "@prisma/client";
+import { unaSolaVez } from "@/lib/unaSolaVez";
 
 // Abono de cada compra: suma de los movimientos de préstamo/anticipo enlazados por compraId (los anulados no cuentan).
 const ABONO_SQL = Prisma.sql`
@@ -19,7 +20,7 @@ const ABONO_SQL = Prisma.sql`
        WHEN EXISTS (SELECT 1 FROM movimientos_anticipos m WHERE m.compraId = c.compraId AND m.tipo_movimiento = 'ABONO_ANTICIPO') THEN 'ANTICIPO'
   END AS compraAbonoTipo`;
 
-export async function POST(request, req) {
+async function crearRegistro(request, req) {
   const sessionOrResponse = await checkRole(request, [
     "ADMIN",
     "GERENCIA",
@@ -168,6 +169,8 @@ export async function POST(request, req) {
     );
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);
 
 /**
  * Handles GET requests to fetch all compras from the database

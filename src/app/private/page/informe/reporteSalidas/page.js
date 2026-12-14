@@ -1,5 +1,6 @@
 "use client";
 
+import { coincide } from "@/lib/texto";
 import { useState, useMemo } from "react";
 import { Table, Card, Typography, Divider, message } from "antd";
 import EstadisticasCards from "@/components/ReportesElement/DatosEstadisticos";
@@ -88,7 +89,7 @@ export default function ReporteCompradoresSalidas() {
       .filter((item) =>
         !nombreFiltro
           ? true
-          : item.nombre?.toLowerCase().includes(nombreFiltro.toLowerCase()),
+          : coincide(item.nombre, nombreFiltro),
       )
       .map((item) => {
         const totales = calcularTotalesComprador(item);

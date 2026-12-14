@@ -1,5 +1,6 @@
 "use client";
 
+import { coincide } from "@/lib/texto";
 import { useState, useMemo } from "react";
 import { Table, Card, Typography, Divider, message, Tag } from "antd";
 import dayjs from "dayjs";
@@ -43,7 +44,7 @@ export default function ReporteClientes() {
     return clientesArray.filter((item) =>
       !nombreFiltro
         ? true
-        : item.nombre?.toLowerCase().includes(nombreFiltro.toLowerCase()),
+        : coincide(item.nombre, nombreFiltro),
     );
   }, [data, nombreFiltro]);
 

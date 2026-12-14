@@ -279,7 +279,10 @@ export default function MovimientosCompradorPage() {
                 style={{ width: "100%" }}
                 placeholder="Seleccione un comprador"
                 showSearch
-                optionFilterProp="label"
+                filterOption={(input, option) => {
+                  const sinAcentos = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+                  return sinAcentos(String(option?.label ?? "")).includes(sinAcentos(input));
+                }}
                 value={compradorID}
                 onChange={setCompradorID}
                 options={compradores.map((c) => ({

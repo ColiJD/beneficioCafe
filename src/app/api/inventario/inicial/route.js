@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { moverInventario, pesoMov, redondear, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
@@ -5,7 +6,7 @@ import { moverInventario, pesoMov, redondear, respuestaError, TX_ESPERA } from "
 // Inventario inicial: suma existencia a un producto sin crear una compra,
 // así no se alteran los reportes de compras, pagos ni anticipos.
 // Permiso: módulo "inventario-inicial" (acción crear), deducido de la URL en checkRole.
-export async function POST(req) {
+async function crearRegistro(req) {
   const sessionOrResponse = await checkRole(req);
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
 
@@ -78,3 +79,5 @@ export async function GET(req) {
     return respuestaError(error, "No se pudo cargar el inventario inicial");
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

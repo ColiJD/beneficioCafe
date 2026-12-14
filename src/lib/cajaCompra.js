@@ -89,14 +89,15 @@ async function nombreComprador(tx, compradorID) {
  * Movimiento de caja chica por lo que se le paga al cliente (Salida) o se le cobra al comprador (Entrada) de esa operación.
  * `ref` = { tipo, id, clienteID } para pagos o { tipo, id, compradorID } para cobros.
  */
-export async function salidaPorReferencia(tx, ref, monto, usuarioId, concepto = CONCEPTO[ref.tipo]) {
+export async function salidaPorReferencia(tx, ref, monto, usuarioId, concepto = CONCEPTO[ref.tipo], fuera = false) {
   if (!(monto > 0)) return null;
   const nombre = esCobro(ref.tipo) ? await nombreComprador(tx, ref.compradorID) : await nombreCliente(tx, ref.clienteID);
   return tx.caja_chica.create({
     data: {
       descripcion: `${concepto} #${ref.id} - ${nombre}`.slice(0, 255),
       monto,
-      tipo: esCobro(ref.tipo) ? "Entrada" : "Salida",
+      // "Pago externo" / "Cobro externo": queda registrado pero no es Entrada ni Salida, así que no cuenta en el saldo
+      tipo: fuera ? (esCobro(ref.tipo) ? "Cobro externo" : "Pago externo") : esCobro(ref.tipo) ? "Entrada" : "Salida",
       usuarioId,
       ...refCaja(ref.tipo, ref.id),
     },
@@ -134,7 +135,7 @@ async function operacionPendiente(tx, tipo, id) {
 }
 
 /** Paga al cliente (sale de caja) o cobra al comprador (entra a caja) todo o una parte de lo pendiente, y baja el pendiente. */
-export async function pagarPendiente(tx, tipo, id, monto, usuarioId, confirmarSinSaldo = false) {
+export async function pagarPendiente(tx, tipo, id, monto, usuarioId, confirmarSinSaldo = false, enCaja = true) {
   tipoValido(tipo);
   const fila = await operacionPendiente(tx, tipo, id);
   if (!fila) throw new ErrorNegocio("Registro no encontrado", 404);
@@ -142,9 +143,10 @@ export async function pagarPendiente(tx, tipo, id, monto, usuarioId, confirmarSi
   if (!Number(fila.vigente) || !(pendiente > 0)) throw new ErrorNegocio(`Esta ${ETIQUETA_PAGO[tipo]} no tiene ${esCobro(tipo) ? "cobro" : "pago"} pendiente`);
   const pagar = monto === undefined || monto === null || monto === "" ? pendiente : redondear(monto);
   if (!(pagar > 0) || pagar > pendiente) throw new ErrorNegocio(`El monto debe ser mayor que 0 y no pasar de L. ${pendiente.toFixed(2)}`);
-  if (!esCobro(tipo)) await avisarSaldo(tx, pagar, confirmarSinSaldo); // al cobrar entra dinero: no hay saldo que cuidar
+  if (enCaja && !esCobro(tipo)) await avisarSaldo(tx, pagar, confirmarSinSaldo); // al cobrar entra dinero: no hay saldo que cuidar
   const ref = { tipo, id: fila.id, clienteID: fila.clienteID, compradorID: fila.compradorID };
-  const mov = await salidaPorReferencia(tx, ref, pagar, usuarioId, `${esCobro(tipo) ? "Cobro" : "Pago"} pendiente de ${ETIQUETA_PAGO[tipo]}`);
+  // enCaja = false: se pagó o cobró fuera de la caja (transferencia, etc.): queda el registro pero no mueve el saldo
+  const mov = await salidaPorReferencia(tx, ref, pagar, usuarioId, `${esCobro(tipo) ? "Cobro" : "Pago"} pendiente de ${ETIQUETA_PAGO[tipo]}${enCaja ? "" : " (fuera de caja)"}`, !enCaja);
   await fijarPendiente(tx, tipo, id, redondear(pendiente - pagar));
   return mov;
 }

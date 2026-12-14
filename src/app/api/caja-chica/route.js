@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
@@ -146,7 +147,7 @@ export async function GET(req) {
   }
 }
 
-export async function POST(request) {
+async function crearRegistro(request) {
   // 🔹 Validar roles
   const sessionOrResponse = await checkRole(request, [
     "ADMIN",
@@ -158,7 +159,13 @@ export async function POST(request) {
 
   try {
     const data = await request.json();
-    const { descripcion, monto, tipo } = data;
+    const descripcion = String(data.descripcion ?? "").trim();
+    const monto = Number(data.monto);
+    const { tipo } = data;
+
+    if (!descripcion) throw new ErrorNegocio("Ingrese una descripción válida", 400);
+    if (!Number.isFinite(monto) || monto <= 0) throw new ErrorNegocio("Ingrese un monto mayor a cero", 400);
+    if (!["Entrada", "Salida", "Saldo Inicial"].includes(tipo)) throw new ErrorNegocio("Seleccione un tipo de movimiento válido", 400);
 
     const newMovement = await prisma.caja_chica.create({
       data: {
@@ -179,3 +186,5 @@ export async function POST(request) {
     );
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);

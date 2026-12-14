@@ -1,3 +1,4 @@
+import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 
@@ -22,12 +23,15 @@ export async function GET(req) {
   }
 }
 
-export async function POST(req) {
+async function crearRegistro(req) {
   const sessionOrResponse = await checkRole(req, ["ADMIN", "GERENCIA"]);
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
     const body = await req.json();
-    const { nombre, capacidad, tipo } = body;
+    const { capacidad, tipo } = body;
+    const nombre = String(body.nombre ?? "").trim();
+
+    if (!nombre) return Response.json({ error: "El nombre de la secadora es obligatorio" }, { status: 400 });
 
     const nuevaSecadora = await prisma.secadora.create({
       data: {
@@ -45,3 +49,5 @@ export async function POST(req) {
     });
   }
 }
+
+export const POST = unaSolaVez(crearRegistro);
