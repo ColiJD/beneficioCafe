@@ -2,7 +2,7 @@ import { unaSolaVez } from "@/lib/unaSolaVez";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 async function crearRegistro(req) {
   const sessionOrResponse = await checkRole(req, [
@@ -41,7 +41,7 @@ async function crearRegistro(req) {
       });
 
       if (!anticipos.length) {
-        throw new Error("No existen anticipos válidos para este cliente.");
+        throw new ErrorNegocio("No existen anticipos válidos para este cliente.");
       }
 
       // Preparar anticipos con deuda e intereses
@@ -77,7 +77,7 @@ async function crearRegistro(req) {
           0,
         );
         if (montoIngresado > totalDeudaCapital) {
-          throw new Error(
+          throw new ErrorNegocio(
             `El abono (L. ${montoIngresado.toFixed(
               2,
             )}) excede la deuda de capital pendiente (L. ${totalDeudaCapital.toFixed(
@@ -152,11 +152,11 @@ async function crearRegistro(req) {
         );
 
         if (totalIntereses <= 0) {
-          throw new Error("No hay intereses pendientes en los anticipos.");
+          throw new ErrorNegocio("No hay intereses pendientes en los anticipos.");
         }
 
         if (montoIngresado > totalIntereses) {
-          throw new Error(
+          throw new ErrorNegocio(
             `El pago de intereses (L. ${montoIngresado.toFixed(
               2,
             )}) excede los intereses pendientes (L. ${totalIntereses.toFixed(
@@ -231,7 +231,7 @@ async function crearRegistro(req) {
           .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
         if (!anticiposActivos.length) {
-          throw new Error("No hay anticipos activos para aplicar el cargo.");
+          throw new ErrorNegocio("No hay anticipos activos para aplicar el cargo.");
         }
 
         // Filtrar anticipos con deuda real
@@ -270,7 +270,7 @@ async function crearRegistro(req) {
           .filter((a) => a.deudaCapital > 0 || a.interesPendiente > 0); // Solo los que tengan deuda
 
         if (!anticiposConDeuda.length) {
-          throw new Error(
+          throw new ErrorNegocio(
             "Todos los anticipos de este cliente están completamente pagados. No se pueden agregar más cargos.",
           );
         }
@@ -298,7 +298,7 @@ async function crearRegistro(req) {
           });
         }
       }
-    });
+    }, TX_ESPERA);
 
     return NextResponse.json({
       ok: true,

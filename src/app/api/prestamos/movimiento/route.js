@@ -2,7 +2,7 @@ import { unaSolaVez } from "@/lib/unaSolaVez";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { ErrorNegocio, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 async function crearRegistro(req) {
   const sessionOrResponse = await checkRole(req, [
@@ -41,7 +41,7 @@ async function crearRegistro(req) {
       });
 
       if (prestamos.length === 0) {
-        throw new Error("No existen préstamos registrados para este cliente.");
+        throw new ErrorNegocio("No existen préstamos registrados para este cliente.");
       }
 
       // === 🔹 ABONO AL CAPITAL ===
@@ -66,11 +66,11 @@ async function crearRegistro(req) {
           .filter((p) => p.deudaCapital > 0);
 
         if (prestamosPendientes.length === 0) {
-          throw new Error("No hay capital pendiente para este cliente.");
+          throw new ErrorNegocio("No hay capital pendiente para este cliente.");
         }
 
         if (montoIngresado > deudaTotalCapital) {
-          throw new Error(
+          throw new ErrorNegocio(
             `El abono (L. ${montoIngresado.toFixed(
               2,
             )}) excede el capital pendiente (L. ${deudaTotalCapital.toFixed(
@@ -180,11 +180,11 @@ async function crearRegistro(req) {
           .filter((p) => p.interesPendiente > 0);
 
         if (prestamosConIntereses.length === 0) {
-          throw new Error("No hay intereses pendientes para este cliente.");
+          throw new ErrorNegocio("No hay intereses pendientes para este cliente.");
         }
 
         if (montoIngresado > interesesTotales) {
-          throw new Error(
+          throw new ErrorNegocio(
             `El pago de intereses (L. ${montoIngresado}) excede los intereses pendientes (L. ${interesesTotales}).`,
           );
         }
@@ -213,7 +213,7 @@ async function crearRegistro(req) {
           // Recalcular estado del préstamo tras pago de interés
           const movimientosActualizados =
             await tx.movimientos_prestamo.findMany({
-              where: { prestamo_id: p.prestamoId },
+              where: { prestamo_id: p.prestamo.prestamoId },
             });
 
           const totalAbonado = movimientosActualizados
@@ -229,19 +229,19 @@ async function crearRegistro(req) {
             .reduce((acc, m) => acc + Number(m.monto), 0);
 
           const saldoTotal = roundToTwo(
-            Number(p.monto) +
+            Number(p.prestamo.monto) +
               totalCargoInteres -
               (totalAbonado + totalPagadoInteres),
           );
 
           if (saldoTotal <= 0) {
             await tx.prestamos.update({
-              where: { prestamoId: p.prestamoId },
+              where: { prestamoId: p.prestamo.prestamoId },
               data: { estado: "COMPLETADO" },
             });
-          } else if (p.estado === "COMPLETADO") {
+          } else if (p.prestamo.estado === "COMPLETADO") {
             await tx.prestamos.update({
-              where: { prestamoId: p.prestamoId },
+              where: { prestamoId: p.prestamo.prestamoId },
               data: { estado: "ACTIVO" },
             });
           }
@@ -257,7 +257,7 @@ async function crearRegistro(req) {
           .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
         if (prestamosValidos.length === 0) {
-          throw new Error(
+          throw new ErrorNegocio(
             "No hay préstamos activos para aplicar el interés cargado.",
           );
         }
@@ -295,7 +295,7 @@ async function crearRegistro(req) {
           .filter((p) => p.capitalPendiente > 0 || p.interesPendiente > 0);
 
         if (prestamosConDeuda.length === 0) {
-          throw new Error(
+          throw new ErrorNegocio(
             "Todos los préstamos de este cliente están completamente pagados. No se pueden agregar más cargos de interés.",
           );
         }
@@ -323,7 +323,7 @@ async function crearRegistro(req) {
           });
         }
       }
-    });
+    }, TX_ESPERA);
 
     return NextResponse.json({
       ok: true,
