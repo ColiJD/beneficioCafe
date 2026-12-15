@@ -1,26 +1,20 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Table, Button, Drawer, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Timeline, Steps, Radio, Spin, Tooltip, message } from "antd";
+import { Table, Button, Drawer, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Steps, Radio, Tooltip, message } from "antd";
 import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
-import { BotonEditar, BotonEliminar, BotonVer, BotonAnalisis, BotonPdf } from "@/components/BotonesAccion";
+import { BotonEditar, BotonEliminar, BotonVer, BotonAnalisis, BotonPdf, BotonQr } from "@/components/BotonesAccion";
 import usePermisos from "@/components/usePermisos";
 import { fetchCache } from "@/lib/consultas";
 import { puedeEnModulo } from "@/lib/modulos";
 import { DEFECTOS, MUESTRAS_G } from "@/lib/defectos";
-import { fasesLote, esSeco } from "@/lib/fasesLote";
+import { fasesLote } from "@/lib/fasesLote";
+import { COLOR_FASE, Avance, DetalleLote, HistoriaLote } from "@/components/DetalleLote";
+import { dia, qq, proveedor, pctPeso } from "@/lib/formatoLote";
 import CatalogosPanel from "@/components/CatalogosPanel";
-import { CheckOutlined, TagsOutlined, FilePdfOutlined } from "@ant-design/icons";
-import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
+import { TagsOutlined, FilePdfOutlined } from "@ant-design/icons";
 
-const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
-// Los quintales se truncan a 2 decimales (no se redondean), igual que lo que guarda el servidor.
-const qq = (v) => truncarDosDecimalesSinRedondear(Number(v)).toFixed(2);
-const proveedor = (p) => p.cliente || p.comprador || "—";
-// "8 % · 20 lb"; con un solo dato, ese; sin datos, raya.
-// Los campos de la tabla 2.2 solo aplican al lote de Café Seco (el servidor lo vuelve a comprobar).
 const DANIOS = ["Fermento", "Fenol", "Moho", "Taza áspera"];
-const pctPeso =(pct, peso, u) => [pct != null && `${pct} %`, peso != null && `${peso} ${u ?? ""}`.trim()].filter(Boolean).join(" · ") || "—";
 
 // Desglose de un análisis: primarios y secundarios lado a lado; los defectos con valor resaltados, los de 0 atenuados.
 function Desglose({ a, encabezado }) {
@@ -40,97 +34,6 @@ function Desglose({ a, encabezado }) {
         ))}
       </div>
       {a.observaciones && <p style={{ marginTop: 8 }}>Observaciones: {a.observaciones}</p>}
-    </div>
-  );
-}
-
-const COLOR_FASE = { completa: "#1F6B4A", parcial: "#D48806", pendiente: "#bfbfbf" };
-const textoFase = (x) => (x.estado === "completa" ? "Completa" : `${x.estado === "parcial" ? `Incompleta (${x.llenos} de ${x.total})` : "Pendiente"} · falta: ${x.faltan.join(", ")}`);
-const NOMBRE_DEF = Object.fromEntries([...DEFECTOS.P, ...DEFECTOS.S]);
-
-// Círculo de una fase: palomita si está completa, su número si no. Verde completa, naranja incompleta, gris pendiente.
-const Circulo = ({ x, n, onClick, tam = 22 }) => (
-  <span onClick={onClick} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: tam, height: tam, borderRadius: "50%", fontSize: tam > 22 ? 13 : 12, fontWeight: 600, color: "#fff", background: COLOR_FASE[x.estado], cursor: onClick ? "pointer" : "default" }}>
-    {x.estado === "completa" ? <CheckOutlined /> : n}
-  </span>
-);
-
-// En la tabla: las tres fases de un vistazo; el clic abre la pantalla de esa fase.
-function Avance({ l, abrir }) {
-  const f = fasesLote(l);
-  if (!f) return <span style={{ opacity: 0.35 }}>—</span>;
-  return (
-    <Space size={6}>
-      {f.map((x, i) => <Tooltip key={x.clave} title={`${x.nombre}: ${textoFase(x)}`}><span><Circulo x={x} n={i + 1} onClick={abrir[i]} /></span></Tooltip>)}
-    </Space>
-  );
-}
-
-const Dato = ({ k, v }) => (
-  <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "3px 0", borderBottom: "1px dashed #f0ebe3" }}>
-    <span style={{ opacity: 0.6 }}>{k}</span>
-    <span style={{ textAlign: "right", opacity: v == null || v === "—" ? 0.35 : 1 }}>{v ?? "—"}</span>
-  </div>
-);
-function Seccion({ n, titulo, x, children }) {
-  return (
-    <div style={{ flex: "1 1 250px", minWidth: 240, background: "#fff", border: "1px solid #ece7de", borderRadius: 10, padding: "12px 16px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-        <Circulo x={x} n={n} />
-        <b>{titulo}</b>
-        <span style={{ marginLeft: "auto", fontSize: 12, color: COLOR_FASE[x.estado] }}>{x.estado === "completa" ? "Completa" : x.estado === "parcial" ? `Incompleta · ${x.llenos}/${x.total}` : "Pendiente"}</span>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-// Fila expandida: una tarjeta por fase con sus datos; lo que está en blanco se ve atenuado.
-function DetalleLote({ l, a, abrirDef, puedeCrear }) {
-  const f = fasesLote(l);
-  const u = l.unidadPeso ?? "";
-  const num = (v, suf = "") => (v == null ? null : `${v.toFixed(2)}${suf}`);
-  const seco = esSeco(l.producto);
-  return (
-    <div style={{ padding: "4px 0" }}>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <Seccion n={1} titulo="Recepción" x={f[0]}>
-          <Dato k="Peso recibido" v={l.pesoRecibido == null ? null : `${num(l.pesoRecibido)} ${u}`} />
-          <Dato k="Humedad" v={num(l.humedad, " %")} />
-          <Dato k="Finca" v={l.finca} />
-          <Dato k="Proveedor" v={proveedor(l) === "—" ? null : proveedor(l)} />
-        </Seccion>
-        <Seccion n={2} titulo="Clasificación" x={f[1]}>
-          <Dato k="Variedad" v={l.variedad} />
-          <Dato k="Calidad" v={l.calidad} />
-          <Dato k="Responsable" v={l.responsable} />
-          <Dato k="Imperfecto" v={l.imperfectoPct == null && l.imperfectoPeso == null ? null : pctPeso(l.imperfectoPct, l.imperfectoPeso, u)} />
-          <Dato k="Exportable" v={l.exportablePct == null && l.exportablePeso == null ? null : pctPeso(l.exportablePct, l.exportablePeso, u)} />
-          {seco && (<>
-            <Dato k="Rendimiento" v={l.rendimiento} />
-            <Dato k="Cereza seca" v={l.cerezaSecaPct == null && l.cerezaSecaPeso == null ? null : pctPeso(l.cerezaSecaPct, l.cerezaSecaPeso, u)} />
-            <Dato k="Cáscara" v={l.cascaraPct == null && l.cascaraPeso == null ? null : pctPeso(l.cascaraPct, l.cascaraPeso, u)} />
-            <Dato k="Grano pelado" v={l.granoPeladoPct == null && l.granoPeladoPeso == null ? null : pctPeso(l.granoPeladoPct, l.granoPeladoPeso, u)} />
-            <Dato k="Taza" v={l.tazaLimpias == null && l.tazaDanio == null ? null : `${l.tazaLimpias ?? "—"} limpias / ${l.tazaDanio ?? "—"} con daño`} />
-            <Dato k="Daño" v={l.descripcionDanio} />
-          </>)}
-        </Seccion>
-        <Seccion n={3} titulo="Análisis de defectos" x={f[2]}>
-          {a === undefined ? <Spin size="small" /> : a ? (
-            <>
-              <Dato k="Fecha" v={dia(a.fecha)} />
-              <Dato k="Muestra" v={`${a.muestraG} g`} />
-              <Dato k="Primarios / Secundarios" v={`${a.totalPrimarios} / ${a.totalSecundarios}`} />
-              <Dato k="Total de defectos" v={a.totalDefectos} />
-              <div style={{ marginTop: 8, display: "flex", gap: 4, flexWrap: "wrap" }}>
-                {Object.entries(a.defectos).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]).map(([k, n]) => <Tag key={k} style={{ marginInlineEnd: 0 }}>{NOMBRE_DEF[k] ?? k}: {n}</Tag>)}
-              </div>
-            </>
-          ) : <span style={{ opacity: 0.6 }}>Todavía no tiene análisis.</span>}
-          <div style={{ marginTop: 8 }}><a onClick={abrirDef}>{a ? "Ver historial o registrar otro" : puedeCrear ? "Registrar análisis" : "Ver"}</a></div>
-        </Seccion>
-      </div>
-      {l.observaciones && <p style={{ marginTop: 8, opacity: 0.7 }}>Observaciones: {l.observaciones}</p>}
     </div>
   );
 }
@@ -232,6 +135,8 @@ export default function ClasificarPage() {
     const pdf = await import("@/Doc/Reportes/clasificar");
     pdf.pdfFichaLote(traza, d.ok ? await d.json() : []);
   };
+  // Etiqueta con el QR del lote: al escanearlo abre la página del lote con toda su información.
+  const imprimirQR = async (l) => (await import("@/Doc/Reportes/clasificar")).pdfEtiquetaQR(l, `${location.origin}/private/page/lote/${l.loteID}`);
   const cargarDefExp = async (l) => {
     if (l.loteID in defExp) return;
     const r = await fetch(`/api/clasificar/${l.loteID}/defectos`);
@@ -303,10 +208,11 @@ export default function ClasificarPage() {
     ) },
     { title: "Avance", render: (_, l) => <Avance l={l} abrir={[l.origen === "CLASIFICACION" && puedeEditar ? () => editar(l) : null, l.origen === "CLASIFICACION" && puedeEditar ? () => editar(l) : null, () => abrirDefectos(l)]} /> },
     {
-      title: "", align: "right", width: 190, render: (_, l) => (
+      title: "", align: "right", width: 230, render: (_, l) => (
         <Space size="small">
           <BotonVer titulo="Trazabilidad" onClick={() => verTraza(l)} />
           <BotonPdf titulo="Ficha del lote en PDF" onClick={() => fichaPDF(l)} />
+          {l.estado !== "Anulado" && <BotonQr titulo="Imprimir etiqueta con QR" onClick={() => imprimirQR(l)} />}
           {l.origen !== "SALDO_ANTERIOR" && l.estado !== "Anulado" && <BotonAnalisis titulo="Análisis de defectos" onClick={() => abrirDefectos(l)} />}
           {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeEditar && <BotonEditar titulo="Modificar" onClick={() => editar(l)} />}
           {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeAnular && (
@@ -429,14 +335,7 @@ export default function ClasificarPage() {
               )}
               Responsable: {traza.lote.responsable ?? "—"} · Proveedor: {proveedor(traza.lote)}
             </p>
-            <Timeline items={[
-              ...traza.madres.map((m) => ({ children: <>Viene del lote <b>{m.codigo}</b> ({m.origen === "SALDO_ANTERIOR" ? "saldo anterior" : m.producto}) · {qq(m.cantidadQQ)} QQ</> })),
-              ...(traza.origen ? [{ color: "green", children: <>{traza.origen.tipo}: <b>{traza.origen.texto}</b> · {dia(traza.origen.fecha)} · {qq(traza.origen.cantidadQQ)} QQ</> }] : []),
-              { color: "green", children: <>Lote creado el {dia(traza.lote.fecha)} · {qq(traza.lote.cantidadQQ)} QQ</> },
-              ...traza.secados.map((x) => ({ children: <>Secado #{x.secadoId} {x.rol === "produjo" ? "produjo este lote" : "consumió este lote"} · {dia(x.fechaInicio)} · {x.estado} · entró {qq(x.cantidadEntradaQQ)} QQ{x.cantidadSalidaQQ != null && <> · salió {qq(x.cantidadSalidaQQ)} QQ</>}</> })),
-              ...traza.consumos.map((c) => ({ color: c.revertido ? "gray" : "red", children: <>{({ VENTA: "Venta directa", ENTREGA: "Entrega de contrato", LIQSALIDA: "Liquidación de salida", TRANSFERENCIA: "Transferencia" })[c.referenciaTipo] ?? c.referenciaTipo} #{c.referenciaID} · {dia(c.creadoEn)} · {qq(c.cantidadQQ)} QQ{c.detalle && <> · {c.detalle}</>}{c.revertido && <Tag style={{ marginLeft: 6 }}>revertido</Tag>}</> })),
-              ...traza.derivados.map((d) => ({ children: <>Dio origen al lote <b>{d.codigo}</b> ({d.origen === "SECADO" ? "secado" : "clasificación"}) · {qq(d.cantidadQQ)} QQ · saldo {qq(d.saldoQQ)} QQ{d.estado === "Anulado" && <Tag color="red" style={{ marginLeft: 6 }}>anulado</Tag>}</> })),
-            ]} />
+            <HistoriaLote traza={traza} />
           </>
         )}
       </Modal>

@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import dayjs from "dayjs";
+import QRCode from "qrcode";
 import { blancoYNegro } from "./impresionBN";
 import { logoSync } from "@/lib/empresa-cliente";
 import { generarReportePDF } from "./FormatoDoc";
@@ -75,7 +76,9 @@ export const pdfFichaLote = ({ lote: l, madres = [], origen, secados = [], consu
   doc.setFont("helvetica", "normal").setFontSize(9);
   doc.text(`${l.producto} · ${dia(l.fecha)} · ${l.estado} · Generado el ${dayjs().format("DD/MM/YYYY HH:mm")}`, W / 2, 21, { align: "center" });
 
-  const fases = fasesLote(l);
+  const activos = analisis.filter((a) => a.estado === "Activo");
+  // El avance del análisis depende de si hay análisis activo; /trazabilidad no trae ese dato.
+  const fases = fasesLote({ ...l, defectosTotal: activos[0]?.totalDefectos ?? null });
   const estado = (i) => (!fases ? "" : ` · ${fases[i].estado === "completa" ? "Completa" : fases[i].estado === "parcial" ? `Incompleta (${fases[i].llenos} de ${fases[i].total})` : "Pendiente"}`);
   let y = 36;
   const tabla = (titulo, filas, cols = 2) => {
@@ -101,7 +104,6 @@ export const pdfFichaLote = ({ lote: l, madres = [], origen, secados = [], consu
   tabla(`2. Clasificación${estado(1)}`, clasif);
   if (l.observaciones) tabla("Observaciones", [["", l.observaciones]], 1);
 
-  const activos = analisis.filter((a) => a.estado === "Activo");
   if (!activos.length) tabla(`3. Análisis de defectos${estado(2)}`, [["", "Todavía no tiene análisis."]], 1);
   else {
     autoTable(doc, {
@@ -146,5 +148,25 @@ export const pdfFichaLote = ({ lote: l, madres = [], origen, secados = [], consu
     doc.text(`Página ${p} de ${n}`, W - m, H - 8, { align: "right" });
   }
   doc.save(`lote_${l.codigo}-${dayjs().format("YYYY-MM-DD-HHmm")}.pdf`);
+  return doc;
+};
+
+// Etiqueta de 10 x 6 cm para pegar en el saco o el lote: QR a la izquierda; a la derecha, el código y lo básico.
+// El QR lleva la dirección de la página del lote (con su información completa); quien lo escanea necesita iniciar sesión.
+export const pdfEtiquetaQR = async (l, url) => {
+  const doc = blancoYNegro(new jsPDF({ orientation: "landscape", unit: "mm", format: [100, 60] }));
+  const qr = await QRCode.toDataURL(url, { margin: 0, width: 600, errorCorrectionLevel: "M" });
+  doc.setDrawColor(0).setLineWidth(0.4).rect(1.5, 1.5, 97, 57);
+  doc.addImage(qr, "PNG", 5, 7, 40, 40);
+  doc.setTextColor(0).setFont("helvetica", "normal").setFontSize(6.5);
+  doc.text("Escanee para ver la información", 25, 53, { align: "center" });
+  const x = 50;
+  doc.setFont("helvetica", "bold").setFontSize(17).text(l.codigo, x, 14);
+  doc.setFont("helvetica", "normal").setFontSize(10);
+  const lineas = [l.producto, dia(l.fecha), [l.variedad, l.calidad].filter(Boolean).join(" · "), l.finca, proveedor(l)].filter(Boolean);
+  let y = 22;
+  for (const t of lineas) for (const ln of doc.splitTextToSize(String(t), 46)) { doc.text(ln, x, y); y += 5.2; }
+  doc.setFont("helvetica", "bold").setFontSize(10).text(`${dec(l.cantidadQQ)} QQ`, x, 53);
+  doc.save(`etiqueta_${l.codigo}.pdf`);
   return doc;
 };
