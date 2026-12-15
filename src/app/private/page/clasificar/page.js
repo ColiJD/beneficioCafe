@@ -8,7 +8,7 @@ import usePermisos from "@/components/usePermisos";
 import { fetchCache } from "@/lib/consultas";
 import { puedeEnModulo } from "@/lib/modulos";
 import { DEFECTOS, MUESTRAS_G } from "@/lib/defectos";
-import { fasesLote } from "@/lib/fasesLote";
+import { fasesLote, esSeco } from "@/lib/fasesLote";
 import { COLOR_FASE, Avance, DetalleLote, HistoriaLote } from "@/components/DetalleLote";
 import { dia, qq, proveedor, pctPeso } from "@/lib/formatoLote";
 import CatalogosPanel from "@/components/CatalogosPanel";
