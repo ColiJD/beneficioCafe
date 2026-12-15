@@ -51,10 +51,10 @@ export default function FormSalida({ clienteInicial = null, embebido = false, on
 
       if (!comprador?.value) return;
 
-      const data = await obtenerSalidasPendientes(comprador.value);
-      const contratos = await verificarContratosSalidaPendientes(
-        comprador.value,
-      );
+      const [data, contratos] = await Promise.all([
+        obtenerSalidasPendientes(comprador.value),
+        verificarContratosSalidaPendientes(comprador.value),
+      ]);
 
       const mensajes = [];
       if (data.cantidadPendiente > 0) {

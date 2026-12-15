@@ -2,6 +2,7 @@ import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { Prisma } from "@prisma/client";
+import { descontarLotes, trazabilidadActiva } from "@/lib/lotes";
 import { moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 import { bloquearDeudasComprador } from "@/lib/abonoDeuda";
 import { registrarCobro, revisarCobro } from "@/lib/cobroSalida";
@@ -28,6 +29,7 @@ async function crearRegistro(request) {
       compraTotal,
       compraDescripcion,
       compraMovimiento,
+      lotes,
     } = body;
 
     // 3️⃣ Validar campos obligatorios y convertir a números
@@ -64,6 +66,7 @@ async function crearRegistro(request) {
       );
     }
 
+    const conLote = await trazabilidadActiva();
     // Abono a la deuda del comprador y cobro por caja chica (opcionales): permisos y opción de la empresa
     const hayAbono = await revisarCobro(sessionOrResponse.user.id, body);
 
@@ -86,6 +89,9 @@ async function crearRegistro(request) {
           compraMovimiento: compraMovimiento || "",
         },
       });
+
+      // Con trazabilidad, el café sale de lotes clasificados
+      if (conLote) await descontarLotes(tx, lotes, compraTipoCafe, cantidadQQ, "VENTA", registro.compraId);
 
       // 5b️⃣ Descontar del inventario solo si sigue alcanzando (otra venta pudo entrar en paralelo)
       const peso = await pesoMov(tx, compraTipoCafe, cantidadQQ, totalSacos, registro.compraPesoBrutoLb);

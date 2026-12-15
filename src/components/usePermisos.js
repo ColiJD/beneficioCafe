@@ -2,33 +2,37 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 
-// Una sola petición compartida por todos los componentes de la página (antes cada botón pedía la suya).
-// shortcut: caché de 15 s por usuario; si cambian los permisos, tardan hasta 15 s en verse sin recargar.
-let cache = { usuario: null, hasta: 0, promesa: null };
+// Permisos efectivos del usuario en sesión (null mientras carga).
+// Se guardan en memoria por usuario: al cambiar de pantalla se leen al instante (sin "Cargando…") y se vuelven a pedir
+// en segundo plano si tienen más de 30 s. Varios componentes que piden a la vez comparten una sola petición.
+// shortcut: un cambio de permisos de un rol tarda hasta 30 s en verse sin recargar; bajar el tiempo si hace falta.
+const VIGENCIA_MS = 30_000;
+let cache = { uid: null, val: null, at: 0, promesa: null };
+const guardado = (uid) => (cache.uid === uid ? cache.val : null);
 
-function pedirPermisos(usuario) {
-  if (cache.usuario === usuario && Date.now() < cache.hasta) return cache.promesa;
-  const promesa = fetch("/api/auth/permisos")
-    .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null);
-  cache = { usuario, hasta: Date.now() + 15_000, promesa };
-  // un fallo no se guarda: el siguiente componente lo vuelve a intentar
-  promesa.then((p) => p || (cache.hasta = 0));
-  return promesa;
-}
-
-// Permisos efectivos del usuario en sesión (null mientras carga)
 export default function usePermisos() {
   const { data, status } = useSession();
-  const usuario = data?.user?.id ?? null;
-  const [acc, setAcc] = useState(null);
+  const uid = data?.user?.id ?? null;
+  const [acc, setAcc] = useState(() => guardado(uid));
+
   useEffect(() => {
-    if (status !== "authenticated") return;
-    let vivo = true;
-    pedirPermisos(usuario).then((p) => vivo && setAcc(p));
-    return () => {
-      vivo = false;
-    };
-  }, [status, usuario]);
+    if (status !== "authenticated" || uid == null) return;
+    const previo = guardado(uid);
+    setAcc(previo);
+    if (previo && Date.now() - cache.at < VIGENCIA_MS) return;
+    if (cache.uid !== uid) cache = { uid, val: null, at: 0, promesa: null };
+    cache.promesa ??= fetch("/api/auth/permisos")
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((v) => {
+        // Si los permisos no cambiaron se conserva el mismo objeto: varias pantallas lo usan como dependencia de efectos
+        // y un objeto nuevo igual les haría volver a cargar sus datos sin necesidad.
+        const igual = v && cache.val && JSON.stringify(v) === JSON.stringify(cache.val);
+        cache = v ? { uid, val: igual ? cache.val : v, at: Date.now(), promesa: null } : { ...cache, promesa: null };
+        return cache.val;
+      });
+    cache.promesa.then((v) => setAcc(v ?? previo));
+  }, [status, uid]);
+
   return acc;
 }

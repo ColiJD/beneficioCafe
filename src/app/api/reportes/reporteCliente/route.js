@@ -39,58 +39,51 @@ export async function GET(req) {
     }
 
     // 🔹 1. Traer todos los clientes necesarios
-    const clientes = await prisma.cliente.findMany({
-      select: { clienteID: true, clienteNombre: true, clienteApellido: true },
-    });
-
-    // 🔹 2. Consultas masivas para evitar N+1
-    // Compras
-    const comprasRaw = await prisma.compra.groupBy({
-      by: ["clienteID"],
-      _sum: { compraCantidadQQ: true, compraTotal: true },
-      where: {
-        compraMovimiento: "Entrada",
-        compraFecha: { gte: desde, lte: hasta },
-      },
-    });
-
-    // Contratos (detallecontrato -> contrato -> cliente)
-    const contratosRaw = await prisma.detallecontrato.findMany({
-      where: {
-        tipoMovimiento: "Entrada",
-        fecha: { gte: desde, lte: hasta },
-      },
-      select: {
-        cantidadQQ: true,
-        precioQQ: true,
-        contrato: { select: { contratoclienteID: true } },
-      },
-    });
-
-    // Depósitos (detalleliqdeposito -> liqdeposito -> cliente)
-    const depositosRaw = await prisma.detalleliqdeposito.findMany({
-      where: {
-        liqdeposito: {
-          liqMovimiento: "Entrada",
-          liqFecha: { gte: desde, lte: hasta },
+    const [clientes, comprasRaw, contratosRaw, depositosRaw, depositosRealesRaw] = await Promise.all([
+      prisma.cliente.findMany({
+        select: { clienteID: true, clienteNombre: true, clienteApellido: true },
+      }),
+      prisma.compra.groupBy({
+        by: ["clienteID"],
+        _sum: { compraCantidadQQ: true, compraTotal: true },
+        where: {
+          compraMovimiento: "Entrada",
+          compraFecha: { gte: desde, lte: hasta },
         },
-      },
-      select: {
-        cantidadQQ: true,
-        totalLps: true,
-        liqdeposito: { select: { liqclienteID: true } },
-      },
-    });
-
-    // Depósitos Totales (Reales)
-    const depositosRealesRaw = await prisma.deposito.groupBy({
-      by: ["clienteID"],
-      _sum: { depositoCantidadQQ: true },
-      where: {
-        depositoMovimiento: "Deposito",
-        depositoFecha: { gte: desde, lte: hasta },
-      },
-    });
+      }),
+      prisma.detallecontrato.findMany({
+        where: {
+          tipoMovimiento: "Entrada",
+          fecha: { gte: desde, lte: hasta },
+        },
+        select: {
+          cantidadQQ: true,
+          precioQQ: true,
+          contrato: { select: { contratoclienteID: true } },
+        },
+      }),
+      prisma.detalleliqdeposito.findMany({
+        where: {
+          liqdeposito: {
+            liqMovimiento: "Entrada",
+            liqFecha: { gte: desde, lte: hasta },
+          },
+        },
+        select: {
+          cantidadQQ: true,
+          totalLps: true,
+          liqdeposito: { select: { liqclienteID: true } },
+        },
+      }),
+      prisma.deposito.groupBy({
+        by: ["clienteID"],
+        _sum: { depositoCantidadQQ: true },
+        where: {
+          depositoMovimiento: "Deposito",
+          depositoFecha: { gte: desde, lte: hasta },
+        },
+      }),
+    ]);
 
     // 🔹 3. Mapeo en memoria
     const comprasMap = new Map(comprasRaw.map((r) => [r.clienteID, r]));

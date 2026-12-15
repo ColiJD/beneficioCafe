@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, moverInventario, pesoMov, redondear, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { exigirSinClasificar } from "@/lib/lotes";
 
 // Carga inicial vigente (no anulada), con su producto.
 async function cargaInicial(tx, id) {
@@ -29,6 +30,7 @@ export async function PUT(req, { params }) {
     await prisma.$transaction(async (tx) => {
       const m = await cargaInicial(tx, id);
       const delta = redondear(cantidad - Number(m.cantidadQQ));
+      if (delta !== 0) await exigirSinClasificar(tx, id);
       const peso = await pesoMov(tx, m.inventariocliente.productoID, cantidad, 0, pesoBrutoLb);
       const dLb = redondear(peso.pesoBrutoLb - Number(m.pesoBrutoLb ?? 0));
       if (delta !== 0 || dLb !== 0) await moverInventario(tx, m.inventariocliente.productoID, delta, 0, dLb);
@@ -56,6 +58,7 @@ export async function DELETE(req, { params }) {
 
     await prisma.$transaction(async (tx) => {
       const m = await cargaInicial(tx, id);
+      await exigirSinClasificar(tx, id);
       await moverInventario(tx, m.inventariocliente.productoID, -Number(m.cantidadQQ), 0, m.pesoBrutoLb != null ? -Number(m.pesoBrutoLb) : undefined);
       await tx.movimientoinventario.update({
         where: { movimientoID: id },

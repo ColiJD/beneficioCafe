@@ -1,7 +1,8 @@
 import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { pesoMov } from "@/lib/inventarioMov";
+import { ErrorNegocio, pesoMov, respuestaError } from "@/lib/inventarioMov";
+import { descontarLotes, trazabilidadActiva } from "@/lib/lotes";
 
 async function crearRegistro(req) {
   const sessionOrResponse = await checkRole(req, [
@@ -13,7 +14,7 @@ async function crearRegistro(req) {
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
     const body = await req.json();
-    const { cantidadQQ, nota, pesoSalidaLb, pesoEntradaLb } = body;
+    const { cantidadQQ, nota, pesoSalidaLb, pesoEntradaLb, lotes } = body;
     const fromProductID = Number(body.fromProductID);
     const toProductID = Number(body.toProductID);
 
@@ -42,6 +43,8 @@ async function crearRegistro(req) {
         { status: 400 },
       );
     }
+
+    const conLote = await trazabilidadActiva();
 
     // 🔹 4️⃣ Transacción para mover inventario de manera atómica
     const result = await prisma.$transaction(async (tx) => {
@@ -84,7 +87,7 @@ async function crearRegistro(req) {
       });
 
       // 🔹 Registrar movimiento de salida
-      await tx.movimientoinventario.create({
+      const salida = await tx.movimientoinventario.create({
         data: {
           inventarioClienteID: inventarioOrigen.inventarioClienteID,
           tipoMovimiento: "Salida", // tipo que reconocen las sumas del inventario
@@ -98,6 +101,9 @@ async function crearRegistro(req) {
             `Transferencia de ${cantidad} QQ desde producto #${fromProductID} hacia producto #${toProductID}`,
         },
       });
+
+      // Con trazabilidad, lo que sale del café origen sale de lotes clasificados; la entrada al destino queda por clasificar
+      if (conLote) await descontarLotes(tx, lotes, fromProductID, cantidad, "TRANSFERENCIA", salida.movimientoID);
 
       // 🔹 Registrar movimiento de entrada (opcional, pero ayuda a rastrear en el destino)
       await tx.movimientoinventario.create({
@@ -120,6 +126,7 @@ async function crearRegistro(req) {
       status: result.ok ? 200 : 400,
     });
   } catch (err) {
+    if (err instanceof ErrorNegocio) return respuestaError(err);
     console.error("❌ Error en transferencia FIFO:", err);
 
     // 🔹 6️⃣ Captura de error inesperado

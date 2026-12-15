@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
+import { anularLoteSeco, crearLoteSeco, moverLote } from "@/lib/lotes";
 import { ErrorNegocio, moverInventario, respuestaError } from "@/lib/inventarioMov";
 
 export async function GET(req, { params }) {
@@ -84,6 +85,12 @@ export async function PUT(req, { params }) {
           }
         });
 
+        // Con lote, el café seco nace como lote derivado (<lote>-S<n>)
+        if (secado.loteID) {
+          const seco = await crearLoteSeco(tx, secado.loteID, prodDestino, Number(cantidadSalidaQQ), humedadFinal ? Number(humedadFinal) : null, Number(sessionOrResponse.user?.id));
+          await tx.secado.update({ where: { secadoId: Number(id) }, data: { loteSalidaID: seco.loteID } });
+        }
+
         // Liberar secadora
         await tx.secadora.update({
           where: { secadoraId: secado.secadoraId },
@@ -107,6 +114,8 @@ export async function PUT(req, { params }) {
             nota: "Devolución por cancelación de secado",
           }
         });
+
+        if (secado.loteID) await moverLote(tx, secado.loteID, Number(secado.cantidadEntradaQQ));
 
         await tx.secadora.update({
           where: { secadoraId: secado.secadoraId },
@@ -160,6 +169,10 @@ export async function DELETE(req, { params }) {
           }
         });
       }
+
+      // Con lote: el café seco se anula primero (si ya se usó, falla) y el húmedo vuelve a su lote
+      if (secado.loteSalidaID) await anularLoteSeco(tx, secado.loteSalidaID);
+      if (secado.loteID) await moverLote(tx, secado.loteID, Number(secado.cantidadEntradaQQ));
 
       // Devolvemos el café mojado que entró originalmente
       const invEntrada = await moverInventario(tx, Number(secado.productoId), Number(secado.cantidadEntradaQQ));

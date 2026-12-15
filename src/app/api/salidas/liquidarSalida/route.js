@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { calcularPendientes, crearDetallesFIFO, redondear, valorFIFO } from "@/lib/pendientesSalida";
+import { descontarLotes, trazabilidadActiva } from "@/lib/lotes";
 import { ErrorNegocio, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 import { bloquearDeudasComprador } from "@/lib/abonoDeuda";
 import { registrarCobro, revisarCobro } from "@/lib/cobroSalida";
@@ -12,7 +13,7 @@ async function crearRegistro(req) {
   if (sessionOrResponse instanceof Response) return sessionOrResponse;
   try {
     const body = await req.json();
-    const { compradorID, productoID, descripcion, pesoBrutoLb, totalSacos } = body;
+    const { compradorID, productoID, descripcion, pesoBrutoLb, totalSacos, lotes } = body;
 
     const compradorIdNum = Number(compradorID);
     const productoIdNum = Number(productoID);
@@ -47,6 +48,7 @@ async function crearRegistro(req) {
     }
 
     const roundToTwo = redondear;
+    const conLote = await trazabilidadActiva();
 
     // Abono a la deuda del comprador y cobro por caja chica (opcionales): permisos y opción de la empresa
     const hayAbono = await revisarCobro(sessionOrResponse.user.id, body);
@@ -107,6 +109,9 @@ async function crearRegistro(req) {
           pesoEstimado: false,
         },
       });
+
+      // Con trazabilidad, el café que sale al comprador sale de lotes clasificados
+      if (conLote) await descontarLotes(tx, lotes, productoIdNum, cantidad, "LIQSALIDA", liqSalida.liqSalidaID);
 
       // ----------------------------
       // ✔ FIFO automático para detalles de liquidación

@@ -575,6 +575,8 @@ model secado {
   observaciones     String?   @db.Text
   createdAt         DateTime  @default(now()) @db.DateTime(0)
   productoIdDestino Int?
+  loteID            Int?
+  loteSalidaID      Int?
   productoDestino   producto? @relation("ProductoSalida", fields: [productoIdDestino], references: [productID], onDelete: NoAction, onUpdate: NoAction)
   producto          producto  @relation("ProductoEntrada", fields: [productoId], references: [productID], onDelete: NoAction, onUpdate: NoAction)
   secadora          secadora  @relation(fields: [secadoraId], references: [secadoraId], onDelete: NoAction, onUpdate: NoAction)
@@ -711,4 +713,99 @@ model servicio_secado {
 
   @@index([clienteID], map: "servicio_secado_cliente")
   @@index([estado], map: "servicio_secado_estado")
+}
+
+// Trazabilidad por lote (ver prisma/trazabilidad.sql). Producto, cosecha, cliente y comprador van como ids sin relación en Prisma.
+model variedad {
+  variedadID Int      @id @default(autoincrement())
+  nombre     String   @unique(map: "variedad_nombre") @db.VarChar(80)
+  activo     Boolean  @default(true)
+  lotes      lote[]
+}
+
+model calidad {
+  calidadID Int      @id @default(autoincrement())
+  nombre    String   @unique(map: "calidad_nombre") @db.VarChar(80)
+  activo    Boolean  @default(true)
+  lotes     lote[]
+}
+
+model finca {
+  fincaID      Int     @id @default(autoincrement())
+  nombre       String  @db.VarChar(120)
+  clienteID    Int?
+  compradorID  Int?
+  municipio    String? @db.VarChar(80)
+  departamento String? @db.VarChar(80)
+  activo       Boolean @default(true)
+  lotes        lote[]
+
+  @@index([clienteID], map: "finca_cliente")
+  @@index([compradorID], map: "finca_comprador")
+}
+
+model lote {
+  loteID         Int       @id @default(autoincrement())
+  codigo         String    @unique(map: "lote_codigo") @db.VarChar(40)
+  productoID     Int
+  cosechaID      Int
+  fecha          DateTime  @db.Date
+  cantidadQQ     Decimal   @db.Decimal(15, 2)
+  cantidadSacos  Decimal   @default(0.00) @db.Decimal(15, 2)
+  saldoQQ        Decimal   @db.Decimal(15, 2)
+  variedadID     Int?
+  calidadID      Int?
+  fincaID        Int?
+  clienteID      Int?
+  compradorID    Int?
+  humedad        Decimal?  @db.Decimal(5, 2)
+  pesoRecibido   Decimal?  @db.Decimal(15, 2) // peso físico recibido (ficha de clasificación); el saldo sigue en QQ oro
+  unidadPeso     String?   @db.VarChar(2) // lb | qq | kg
+  imperfectoPct  Decimal?  @db.Decimal(5, 2) // merma o defecto, manual (ficha de clasificación)
+  imperfectoPeso Decimal?  @db.Decimal(15, 2) // en la unidad de pesoRecibido
+  exportablePct  Decimal?  @db.Decimal(5, 2) // proyección de rendimiento exportable, manual
+  exportablePeso Decimal?  @db.Decimal(15, 2)
+  responsable    String?   @db.VarChar(100) // quien realiza y valida el análisis (texto; obligatorio en la ficha)
+  // Solo lotes de Café Seco (tabla 2.2), manuales y opcionales; pesos en la unidad de pesoRecibido
+  rendimiento      Decimal? @db.Decimal(7, 2)
+  cerezaSecaPct    Decimal? @db.Decimal(5, 2)
+  cerezaSecaPeso   Decimal? @db.Decimal(15, 2)
+  cascaraPct       Decimal? @db.Decimal(5, 2)
+  cascaraPeso      Decimal? @db.Decimal(15, 2)
+  granoPeladoPct   Decimal? @db.Decimal(5, 2)
+  granoPeladoPeso  Decimal? @db.Decimal(15, 2)
+  tazaLimpias      Int?
+  tazaDanio        Int?
+  descripcionDanio String?  @db.VarChar(100)
+  origen        String    @db.VarChar(20)
+  referenciaTipo String?   @db.VarChar(50)
+  referenciaID   Int?
+  estado         String    @default("Disponible") @db.VarChar(20)
+  loteOrigenID   Int?
+  observaciones  String?   @db.VarChar(200)
+  usuarioId      Int?
+  creadoEn       DateTime  @default(now()) @db.DateTime(0)
+  variedad       variedad? @relation(fields: [variedadID], references: [variedadID], onDelete: NoAction, onUpdate: NoAction, map: "lote_variedad_fk")
+  calidad        calidad?  @relation(fields: [calidadID], references: [calidadID], onDelete: NoAction, onUpdate: NoAction, map: "lote_calidad_fk")
+  finca          finca?    @relation(fields: [fincaID], references: [fincaID], onDelete: NoAction, onUpdate: NoAction, map: "lote_finca_fk")
+  loteOrigen     lote?     @relation("LoteDerivado", fields: [loteOrigenID], references: [loteID], onDelete: NoAction, onUpdate: NoAction, map: "lote_origen_fk")
+  derivados      lote[]    @relation("LoteDerivado")
+
+  @@index([productoID], map: "lote_producto")
+  @@index([cosechaID], map: "lote_cosecha")
+  @@index([referenciaTipo, referenciaID], map: "lote_referencia")
+}
+
+// Qué lotes consumió cada venta o entrega (referenciaTipo VENTA | ENTREGA | LIQSALIDA); al anularla se devuelven y se marca revertido.
+model lotemovimiento {
+  loteMovID      Int      @id @default(autoincrement())
+  loteID         Int
+  referenciaTipo String   @db.VarChar(20)
+  referenciaID   Int
+  cantidadQQ     Decimal  @db.Decimal(15, 2)
+  revertido      Boolean  @default(false)
+  creadoEn       DateTime @default(now())
+
+  @@index([referenciaTipo, referenciaID], map: "lotemov_referencia")
+  @@index([loteID], map: "lotemov_lote")
 }

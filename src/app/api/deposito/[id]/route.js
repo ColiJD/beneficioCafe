@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { NextResponse } from "next/server";
 import { oroDesdeLibras } from "@/lib/calculoCafe";
+import { exigirSinClasificar } from "@/lib/lotes";
 import {
   ErrorNegocio,
   esAnulado,
@@ -43,6 +44,8 @@ export async function DELETE(request, { params }) {
 
       const movimiento = await movimientoOriginal(tx, [`Deposito #${depositoID}`]);
       if (!movimiento) throw new ErrorNegocio("Movimiento de inventario no encontrado", 404);
+
+      await exigirSinClasificar(tx, movimiento.movimientoID);
 
       // Las modificaciones del depósito dejaron movimientos "Ajuste": se anulan junto al original
       const ajustes = await tx.movimientoinventario.findMany({
@@ -134,6 +137,7 @@ export async function PUT(request, { params }) {
       });
 
       const diferenciaQQ = redondear(cantidad - Number(depositoOriginal.depositoCantidadQQ));
+      if (diferenciaQQ !== 0) await exigirSinClasificar(tx, (await movimientoOriginal(tx, [`Deposito #${depositoID}`]))?.movimientoID);
       // libras antes (reales si estaban guardadas, si no estimadas) y después (las digitadas)
       const tipoCafe = depositoOriginal.depositoTipoCafe;
       const antes = await pesoMov(tx, tipoCafe, depositoOriginal.depositoCantidadQQ, depositoOriginal.depositoTotalSacos, depositoOriginal.depositoPesoBrutoLb);

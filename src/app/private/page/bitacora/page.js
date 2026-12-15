@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Table, Button, Input, Select, DatePicker, Tag, Card, Statistic, Switch, Space, Drawer, Descriptions, Row, Col, Empty } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -29,6 +29,7 @@ export default function BitacoraPage() {
   const [detalle, setDetalle] = useState(null);
   const [error, setError] = useState("");
 
+  const opcionesCargadas = useRef(false);
   // liviano: refresco en vivo, solo la lista (el resumen y el mapa se piden al abrir o filtrar)
   const cargar = useCallback(async (liviano = false) => {
     setCargando(true);
@@ -36,12 +37,21 @@ export default function BitacoraPage() {
     if (rango?.[0]) p.set("desde", inicioDia(rango[0]));
     if (rango?.[1]) p.set("hasta", finDia(rango[1]));
     for (const k of ["userId", "evento", "modulo", "q"]) if (f[k]) p.set(k, f[k]);
+    if (!liviano) { // una sola petición trae la lista, el resumen y el mapa; el refresco en vivo pide solo la lista
+      p.set("todo", 1);
+      if (!opcionesCargadas.current) p.set("opciones", 1);
+    }
     try {
-      const [r, s, m] = await Promise.all([fetch("/api/bitacora?" + p), !liviano && fetch("/api/bitacora?resumen=1"), !liviano && fetch("/api/bitacora?mapa=1" + (f.userId ? "&userId=" + f.userId : ""))]);
+      const r = await fetch("/api/bitacora?" + p);
       if (!r.ok) throw new Error((await r.json()).error || "Error");
-      setDatos(await r.json());
-      if (s?.ok) setResumen(await s.json());
-      if (m?.ok) setMapa(await m.json());
+      const d = await r.json();
+      if (liviano) setDatos(d);
+      else {
+        setDatos(d.lista);
+        setResumen(d.resumen);
+        setMapa(d.mapa);
+        if (d.opciones) { setOpciones(d.opciones); opcionesCargadas.current = true; }
+      }
       setError("");
     } catch (e) {
       setError(e.message);
@@ -50,9 +60,6 @@ export default function BitacoraPage() {
   }, [rango, f, pag]);
 
   useEffect(() => { cargar(); }, [cargar]);
-  useEffect(() => {
-    fetch("/api/bitacora?opciones=1").then((r) => r.ok && r.json()).then((o) => o && setOpciones(o));
-  }, []);
   useEffect(() => {
     if (!enVivo) return;
     // cada 30 s y solo con la pestaña visible: una pestaña olvidada ya no consulta la base sin parar

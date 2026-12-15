@@ -5,6 +5,7 @@ import useOperacionesRapidas from "@/components/OperacionesRapidas";
 import usePagoCliente from "@/components/usePagoCliente";
 import Formulario from "@/components/Formulario";
 import PreviewModal from "@/components/Modal";
+import SelectorLotes from "@/components/SelectorLotes";
 import { limpiarFormulario } from "@/config/validacionesForm";
 import { validarDatos } from "@/lib/validacionesForm";
 import { exportEntregaContratoSalida } from "@/Doc/Documentos/entregaContratoSalida";
@@ -54,6 +55,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
     pesoBrutoContrato: "0.00",
   });
 
+  const [lotes, setLotes] = useState([]); // lotes de origen (solo con trazabilidad)
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [messageApi, contextHolder] = message.useMessage();
@@ -291,6 +293,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
       totalSacos: parseInt(formState.totalSacos),
       pesoBrutoLb: parseFloat(formState.cantidadLiquidar) || null, // libras digitadas (en café en lata, las latas: el producto define la unidad)
       descripcion: formState.descripcion,
+      lotes: lotes.filter((l) => l.loteID),
     };
 
     try {
@@ -355,6 +358,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
             ]),
           ),
         });
+        setLotes([]);
         await cargarClientes();
         onCompleto?.();
       } else {
@@ -566,6 +570,7 @@ export default function LiquidacionContratoForm({ clienteInicial = null, documen
         {pago.modalCtx}
         <Formulario
           extra={ops.barra}
+          antesBoton={<SelectorLotes url="/api/contratoSalida/lotes" productoId={formState.producto?.value} cantidadQQ={formState.oro} value={lotes} onChange={setLotes} />}
           key={formState.cliente?.value || "empty"}
           title="Entrega de Contrato"
           fields={fields}

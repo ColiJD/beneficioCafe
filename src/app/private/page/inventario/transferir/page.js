@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { Table, message, Spin } from "antd";
 import Formulario from "@/components/Formulario";
+import SelectorLotes from "@/components/SelectorLotes";
 import PreviewModal from "@/components/Modal";
 import { obtenerProductosSelect } from "@/lib/consultas";
 import ProtectedPage from "@/components/ProtectedPage";
@@ -19,6 +20,7 @@ export default function ConvertirCafe() {
   const [fromProducto, setFromProducto] = useState(null);
   const [toProducto, setToProducto] = useState(null);
   const [cantidadQQ, setCantidadQQ] = useState("");
+  const [lotes, setLotes] = useState([]); // lotes de origen (solo con trazabilidad)
   const [librasSalen, setLibrasSalen] = useState("");
   const [librasEntran, setLibrasEntran] = useState("");
   const [nota, setNota] = useState("");
@@ -85,6 +87,7 @@ export default function ConvertirCafe() {
       fromProductID: fromProducto.value,
       toProductID: toProducto.value,
       cantidadQQ,
+      lotes: lotes.filter((l) => l.loteID),
       // opcionales: si se dejan vacías, el servidor las estima desde el oro de cada producto
       pesoSalidaLb: parseFloat(librasSalen) || undefined,
       pesoEntradaLb: parseFloat(librasEntran) || undefined,
@@ -215,6 +218,7 @@ export default function ConvertirCafe() {
             <Formulario
               title="Conversión de Café"
               fields={fields}
+              antesBoton={<SelectorLotes url="/api/Venta/lotes" productoId={fromProducto?.value} cantidadQQ={cantidadQQ} value={lotes} onChange={setLotes} />}
               onSubmit={handleRegistrarClick}
               submitting={submitting}
               button={{ accion: "crear",

@@ -11,10 +11,12 @@ import {
   esAnulado,
   moverInventario,
   movimientoOriginal,
+  redondear,
   pesoMov,
   respuestaError,
   TX_ESPERA,
 } from "@/lib/inventarioMov";
+import { devolverLotes, exigirSinClasificar, tieneLotes } from "@/lib/lotes";
 
 const refs = (id) => [`Compra directa #${id}`, `Venta directa #${id}`];
 
@@ -34,6 +36,7 @@ export async function DELETE(req, { params }) {
       if (!movimiento) throw new ErrorNegocio("Movimiento de inventario no encontrado", 404);
 
       const entrada = movimiento.tipoMovimiento === "Entrada";
+      if (entrada) await exigirSinClasificar(tx, movimiento.movimientoID);
       const signo = entrada ? -1 : 1; // anular una compra resta, anular una venta devuelve
       await moverInventario(
         tx,
@@ -50,6 +53,8 @@ export async function DELETE(req, { params }) {
       await tx.compra.update({ where: { compraId }, data: { compraMovimiento: "Anulado" } });
       // si la compra abonó a una deuda, esos movimientos (enlazados por compraId) se anulan con ella y la deuda vuelve a subir
       await anularAbonos(tx, compraId);
+      // una venta con lotes los recupera al anularse
+      if (!entrada) await devolverLotes(tx, "VENTA", compraId);
       // lo que salió de la caja chica por esta compra vuelve como Entrada y el pago pendiente se cancela
       await revertirCajaDeCompra(tx, compraId, sessionOrResponse.user.id, registro.compraMovimiento);
       return entrada;
@@ -151,6 +156,13 @@ export async function PUT(request, { params }) {
       const signo = compraExistente.compraMovimiento === "Salida" ? -1 : 1; // Entrada suma, Salida resta
       const productoNuevo = Number(compraTipoCafe);
       const productoAnterior = Number(compraExistente.compraTipoCafe);
+      if (signo === -1 && (await tieneLotes(tx, "VENTA", compraId)) && (productoNuevo !== productoAnterior || redondear(cantidadQQNueva) !== redondear(qqAnterior))) {
+        throw new ErrorNegocio("Esta venta salió de lotes: no se puede cambiar la cantidad ni el café. Anúlela y regístrela de nuevo.");
+      }
+
+      if (signo === 1 && (productoNuevo !== productoAnterior || redondear(cantidadQQNueva) !== redondear(qqAnterior))) {
+        await exigirSinClasificar(tx, (await movimientoOriginal(tx, refs(compraId)))?.movimientoID);
+      }
 
       const compraActualizada = await tx.compra.update({
         where: { compraId },

@@ -16,25 +16,26 @@ export async function GET(req, props) {
   try {
     const { compradorId } = params;
 
-    const prestamos = await prisma.prestamos_compradores.findMany({
-      where: { compradorId: parseInt(compradorId) },
-      include: {
-        movimientos_prestamo: {
-          orderBy: { fecha: "asc" },
+    const [prestamos, anticipos] = await Promise.all([
+      prisma.prestamos_compradores.findMany({
+        where: { compradorId: parseInt(compradorId) },
+        include: {
+          movimientos_prestamo: {
+            orderBy: { fecha: "asc" },
+          },
         },
-      },
-      orderBy: { fecha: "desc" },
-    });
-
-    const anticipos = await prisma.anticipo_compradores.findMany({
-      where: { compradorId: parseInt(compradorId) },
-      include: {
-        movimientos_anticipos: {
-          orderBy: { fecha: "asc" },
+        orderBy: { fecha: "desc" },
+      }),
+      prisma.anticipo_compradores.findMany({
+        where: { compradorId: parseInt(compradorId) },
+        include: {
+          movimientos_anticipos: {
+            orderBy: { fecha: "asc" },
+          },
         },
-      },
-      orderBy: { fecha: "desc" },
-    });
+        orderBy: { fecha: "desc" },
+      }),
+    ]);
 
     return NextResponse.json({ ok: true, prestamos, anticipos });
   } catch (error) {

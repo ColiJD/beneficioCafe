@@ -30,6 +30,7 @@ export default function Formulario({
   button,
   buttons,
   extra, // contenido a la derecha del título (por ejemplo, la barra de operaciones rápidas)
+  antesBoton, // contenido entre los campos y el botón (por ejemplo, el selector de lotes)
 }) {
   const [rawValues, setRawValues] = React.useState({});
   const acc = usePermisos();
@@ -232,6 +233,7 @@ export default function Formulario({
           })}
         </div>
       )}
+      {antesBoton}
       {/* Botón genérico */}
       {(buttons?.length > 0
         ? buttons.map((btn, idx) =>

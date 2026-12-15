@@ -1,7 +1,8 @@
 import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { moverInventario, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { consumirParaSecado, trazabilidadActiva } from "@/lib/lotes";
+import { ErrorNegocio, moverInventario, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 export async function GET(req) {
   const sessionOrResponse = await checkRole(req, [
@@ -19,7 +20,10 @@ export async function GET(req) {
       },
       orderBy: { fechaInicio: 'desc' }
     });
-    return new Response(JSON.stringify(secados), { status: 200 });
+    // Código del lote de cada secado (sin relación en Prisma: una sola consulta extra)
+    const ids = [...new Set(secados.map((x) => x.loteID).filter(Boolean))];
+    const codigos = new Map((ids.length ? await prisma.lote.findMany({ where: { loteID: { in: ids } }, select: { loteID: true, codigo: true } }) : []).map((l) => [l.loteID, l.codigo]));
+    return new Response(JSON.stringify(secados.map((x) => ({ ...x, loteCodigo: codigos.get(x.loteID) ?? null }))), { status: 200 });
   } catch (error) {
     return new Response(
       JSON.stringify({ error: "Error al obtener registros de secado" }),
@@ -36,6 +40,7 @@ async function crearRegistro(req) {
     const { 
       secadoraId, 
       productoId, 
+      loteId,
       productoIdDestino,
       cantidadEntradaQQ, 
       humedadInicial, 
@@ -46,6 +51,10 @@ async function crearRegistro(req) {
     if (!(Number(secadoraId) > 0) || !(Number(productoId) > 0) || !(Number(cantidadEntradaQQ) > 0)) {
       return Response.json({ error: "Seleccione la secadora, el producto y una cantidad mayor a cero" }, { status: 400 });
     }
+
+    // Con trazabilidad, el café a secar sale de un lote clasificado.
+    const conLote = await trazabilidadActiva();
+    if (conLote && !Number(loteId)) throw new ErrorNegocio("Seleccione el lote a secar");
 
     // Iniciar transacción: crear registro de secado, actualizar estado de secadora y afectar inventario
     const result = await prisma.$transaction(async (tx) => {
@@ -61,6 +70,7 @@ async function crearRegistro(req) {
           secadoraId: Number(secadoraId),
           productoId: Number(productoId),
           productoIdDestino: productoIdDestino ? Number(productoIdDestino) : null,
+          loteID: conLote ? Number(loteId) : null,
           cantidadEntradaQQ: Number(cantidadEntradaQQ),
           humedadInicial: humedadInicial ? Number(humedadInicial) : null,
           fechaInicio: fechaInicio ? new Date(fechaInicio) : new Date(),
@@ -68,6 +78,8 @@ async function crearRegistro(req) {
           observaciones,
         },
       });
+
+      if (conLote) await consumirParaSecado(tx, loteId, productoId, Number(cantidadEntradaQQ));
 
       // Descontar el producto que entra a secar, solo si el saldo alcanza en ese momento
       const inventario = await moverInventario(tx, productoId, -Number(cantidadEntradaQQ));

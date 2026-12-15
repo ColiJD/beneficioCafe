@@ -1,12 +1,13 @@
 "use client";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
+import { usePathname, useRouter } from "next/navigation";
+import { ArrowLeftOutlined, MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
 import { menuItem } from "@/lib/menu";
 import usePermisos from "@/components/usePermisos";
 import useEmpresa from "@/components/useEmpresa";
 import { puedeEnRuta } from "@/lib/modulos";
-import { Layout, Menu, Button, theme, Grid, Drawer } from "antd";
+import { Layout, Menu, Button, theme, Grid, Drawer, Tooltip } from "antd";
 import "@/style/menu.css";
 import ProtectedPage from "@/components/ProtectedPage";
 import SessionTimeout from "./SessionTime";
@@ -16,6 +17,12 @@ const { useBreakpoint } = Grid;
 
 export default function DashboardLayout({ children }) {
   const screens = useBreakpoint();
+  const router = useRouter();
+  const pathname = usePathname();
+  // En el inicio no hay a dónde volver; sin historial (enlace directo) se va al inicio.
+  const volver = () => (window.history.length > 1 ? router.back() : router.push("/private"));
+  const [zona, setZona] = useState(null); // ref como estado: ProtectedPage monta el contenido tarde y el efecto debe repetirse
+  const [flechaTop, setFlechaTop] = useState(null);
   const acc = usePermisos();
   const { nombre } = useEmpresa();
   const [mounted, setMounted] = useState(false); // 🔹 Para evitar SSR mobile flash
@@ -25,6 +32,29 @@ export default function DashboardLayout({ children }) {
   const {
     token: { colorBgLayout },
   } = theme.useToken();
+
+  // Coloca la flecha a la altura del título; las pantallas lo dibujan tarde (permisos, datos), por eso se observa el DOM.
+  useEffect(() => {
+    if (!zona || pathname === "/private") { setFlechaTop(null); return; }
+    let titulo = null;
+    const ubicar = () => {
+      const h = zona.querySelector("h1, h2, h3");
+      if (h !== titulo) {
+        if (titulo?.isConnected) titulo.style.paddingLeft = titulo.dataset.pl ?? "";
+        titulo = h;
+        if (h) { h.dataset.pl = h.style.paddingLeft; h.style.paddingLeft = "44px"; }
+      }
+      // false = la pantalla no tiene título: la flecha va en su propia fila para no tapar nada
+      setFlechaTop(h ? Math.round(h.getBoundingClientRect().top - zona.getBoundingClientRect().top + (h.getBoundingClientRect().height - 32) / 2) : false);
+    };
+    ubicar();
+    const obs = new MutationObserver(ubicar);
+    obs.observe(zona, { childList: true, subtree: true });
+    // El título puede moverse sin que cambie el DOM (carga de fuentes, tarjetas que se llenan): también se mide al cambiar el tamaño.
+    const tam = new ResizeObserver(ubicar);
+    tam.observe(zona);
+    return () => { obs.disconnect(); tam.disconnect(); if (titulo?.isConnected) titulo.style.paddingLeft = titulo.dataset.pl ?? ""; };
+  }, [pathname, zona]);
 
   useEffect(() => {
     setMounted(true);
@@ -217,16 +247,24 @@ export default function DashboardLayout({ children }) {
             className="scroll-hidden"
           >
             {isMobile && (
-              <Button
-                type="primary"
-                onClick={() => setDrawerVisible(true)}
-                style={{ marginBottom: 16 }}
-              >
-                <MenuUnfoldOutlined /> Menú
-              </Button>
+              <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+                <Button type="primary" onClick={() => setDrawerVisible(true)}>
+                  <MenuUnfoldOutlined /> Menú
+                </Button>
+                {pathname !== "/private" && <Button icon={<ArrowLeftOutlined />} onClick={volver}>Volver</Button>}
+              </div>
             )}
 
-            {children}
+            {/* Escritorio: la flecha va en la fila del título (el primer h1/h2 de la pantalla); solo el título se corre, el resto no. */}
+            <div ref={setZona} style={{ position: "relative" }}>
+              {!isMobile && pathname !== "/private" && flechaTop != null && (
+                <Tooltip title="Volver" placement="bottom">
+                  <Button shape="circle" icon={<ArrowLeftOutlined />} onClick={volver}
+                    style={flechaTop === false ? { marginBottom: 12 } : { position: "absolute", left: 0, top: flechaTop, zIndex: 5, width: 32, height: 32, minWidth: 32, padding: 0 }} />
+                </Tooltip>
+              )}
+              {children}
+            </div>
           </Content>
         </Layout>
       </Layout>

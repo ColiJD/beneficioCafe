@@ -3,6 +3,7 @@ import { checkRole } from "@/lib/checkRole";
 import { calcularPendientes, crearDetallesFIFO, redondear } from "@/lib/pendientesSalida";
 import { noAnulado } from "@/lib/inventarioMov";
 import { oroDesdeLibras } from "@/lib/calculoCafe";
+import { devolverLotes, tieneLotes } from "@/lib/lotes";
 import { ErrorNegocio, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 import { anularAbonos } from "@/lib/abonoDeuda";
 import { revertirCaja, tieneCaja } from "@/lib/cajaCompra";
@@ -28,6 +29,9 @@ export async function DELETE(req, context) {
         const existe = await tx.liqsalida.findUnique({ where: { liqSalidaID } });
         throw new Error(existe ? "YA_ANULADA" : "NO_EXISTE");
       }
+
+      // Con trazabilidad, la liquidación sacó el café de lotes: se les devuelve
+      await devolverLotes(tx, "LIQSALIDA", liqSalidaID);
 
       // Neto pendiente de devolver = salidas originales/modificaciones - entradas de ajuste ya hechas
       const movimientos = await tx.movimientoinventario.findMany({
@@ -115,6 +119,9 @@ export async function PUT(req, context) {
     }
 
     await prisma.$transaction(async (tx) => {
+      if (diferencia !== 0 && (await tieneLotes(tx, "LIQSALIDA", liqSalidaID))) {
+        throw new ErrorNegocio("Esta liquidación salió de lotes: no se puede cambiar la cantidad. Anúlela y regístrela de nuevo.");
+      }
       const inventario = await tx.inventariocliente.findUnique({
         where: { productoID: registroActual.productoID },
       });

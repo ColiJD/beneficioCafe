@@ -21,84 +21,76 @@ export async function GET(req) {
       : new Date();
 
     // 1️⃣ Clientes
-    const clientes = await prisma.cliente.findMany({
-      select: { clienteID: true, clienteNombre: true, clienteApellido: true },
-      orderBy: { clienteNombre: "asc" },
-    });
-
-    // 2️⃣ Obtener datos de Préstamos
-    const prestamos = await prisma.prestamos.findMany({
-      where: {
-        OR: [
-          { estado: "ACTIVO" },
-          {
-            movimientos_prestamo: {
-              some: { fecha: { gte: desde, lte: hasta } },
+    const [clientes, prestamos, anticipos, compradores, prestamosCompradores, anticiposCompradores] = await Promise.all([
+      prisma.cliente.findMany({
+        select: { clienteID: true, clienteNombre: true, clienteApellido: true },
+        orderBy: { clienteNombre: "asc" },
+      }),
+      prisma.prestamos.findMany({
+        where: {
+          OR: [
+            { estado: "ACTIVO" },
+            {
+              movimientos_prestamo: {
+                some: { fecha: { gte: desde, lte: hasta } },
+              },
             },
-          },
-        ],
-      },
-      include: {
-        movimientos_prestamo: true,
-      },
-    });
-
-    // 3️⃣ Obtener datos de Anticipos
-    const anticipos = await prisma.anticipo.findMany({
-      where: {
-        OR: [
-          { estado: "ACTIVO" },
-          {
-            movimientos_anticipos: {
-              some: { fecha: { gte: desde, lte: hasta } },
+          ],
+        },
+        include: {
+          movimientos_prestamo: true,
+        },
+      }),
+      prisma.anticipo.findMany({
+        where: {
+          OR: [
+            { estado: "ACTIVO" },
+            {
+              movimientos_anticipos: {
+                some: { fecha: { gte: desde, lte: hasta } },
+              },
             },
-          },
-        ],
-      },
-      include: {
-        movimientos_anticipos: true,
-      },
-    });
-
-    // 4️⃣ Compradores
-    const compradores = await prisma.compradores.findMany({
-      select: { compradorId: true, compradorNombre: true },
-      orderBy: { compradorNombre: "asc" },
-    });
-
-    // 5️⃣ Préstamos de Compradores
-    const prestamosCompradores = await prisma.prestamos_compradores.findMany({
-      where: {
-        OR: [
-          { estado: "ACTIVO" },
-          {
-            movimientos_prestamo: {
-              some: { fecha: { gte: desde, lte: hasta } },
+          ],
+        },
+        include: {
+          movimientos_anticipos: true,
+        },
+      }),
+      prisma.compradores.findMany({
+        select: { compradorId: true, compradorNombre: true },
+        orderBy: { compradorNombre: "asc" },
+      }),
+      prisma.prestamos_compradores.findMany({
+        where: {
+          OR: [
+            { estado: "ACTIVO" },
+            {
+              movimientos_prestamo: {
+                some: { fecha: { gte: desde, lte: hasta } },
+              },
             },
-          },
-        ],
-      },
-      include: {
-        movimientos_prestamo: true,
-      },
-    });
-
-    // 6️⃣ Anticipos de Compradores
-    const anticiposCompradores = await prisma.anticipo_compradores.findMany({
-      where: {
-        OR: [
-          { estado: "ACTIVO" },
-          {
-            movimientos_anticipos: {
-              some: { fecha: { gte: desde, lte: hasta } },
+          ],
+        },
+        include: {
+          movimientos_prestamo: true,
+        },
+      }),
+      prisma.anticipo_compradores.findMany({
+        where: {
+          OR: [
+            { estado: "ACTIVO" },
+            {
+              movimientos_anticipos: {
+                some: { fecha: { gte: desde, lte: hasta } },
+              },
             },
-          },
-        ],
-      },
-      include: {
-        movimientos_anticipos: true,
-      },
-    });
+          ],
+        },
+        include: {
+          movimientos_anticipos: true,
+        },
+      }),
+    ]);
 
     // 7️⃣ Procesar datos en memoria
     const finalMap = new Map();

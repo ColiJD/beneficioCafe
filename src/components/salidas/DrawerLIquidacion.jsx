@@ -1,6 +1,7 @@
 import { Drawer, Button, InputNumber, Form, Input, Select } from "antd";
 import { useState, useMemo, useEffect } from "react";
 import { calcularCafeDesdeProducto, calcularPesoBrutoDesdeOro } from "@/lib/calculoCafe";
+import SelectorLotes from "@/components/SelectorLotes";
 import usePagoCliente from "@/components/usePagoCliente";
 
 export default function LiquidacionDrawer({
@@ -15,6 +16,7 @@ export default function LiquidacionDrawer({
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
   const [productoSeleccionado, setProductoSeleccionado] = useState(null);
+  const [lotes, setLotes] = useState([]); // lotes de origen (solo con trazabilidad)
   const [catalogo, setCatalogo] = useState([]); // productos con tara, descuento y factor para la fórmula
   const pesoBrutoLb = Form.useWatch("pesoBrutoLb", form);
   const totalSacos = Form.useWatch("totalSacos", form);
@@ -115,6 +117,7 @@ export default function LiquidacionDrawer({
         pesoBrutoLb: values.pesoBrutoLb,
         totalSacos: usaSacos ? values.totalSacos : 0,
         descripcion: values.descripcion,
+        lotes: lotes.filter((l) => l.loteID),
       });
 
       form.resetFields();
@@ -198,6 +201,7 @@ export default function LiquidacionDrawer({
           <strong>Oro a liquidar (calculado):</strong> {oroCalculado.toFixed(2)} QQ
         </p>
 
+        <SelectorLotes url="/api/Venta/lotes" productoId={productoSeleccionado} cantidadQQ={oroCalculado} value={lotes} onChange={setLotes} />
         {valorLiq > 0 && (
           <p>
             <strong>Valor de la liquidación:</strong> L. {valorLiq.toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
 import { truncarDosDecimalesSinRedondear, oroDesdeLibras } from "@/lib/calculoCafe";
+import { devolverLotes, tieneLotes } from "@/lib/lotes";
 import { anularAbonos } from "@/lib/abonoDeuda";
 import { revertirCaja, tieneCaja } from "@/lib/cajaCompra";
 import { ErrorNegocio, bloquearContrato, esAnulado, noAnulado, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
@@ -60,6 +61,8 @@ export async function DELETE(req, { params }) {
           pesoBrutoLb: peso.pesoBrutoLb,
         },
       });
+
+      await devolverLotes(tx, "ENTREGA", detalleID);
 
       // Registrar Movimiento de Reversión
       await tx.movimientoinventario.create({
@@ -284,6 +287,10 @@ export async function PUT(request, { params }) {
         );
 
       const diferencia = truncarDosDecimalesSinRedondear(cantidadNueva - Number(entrega.cantidadQQ));
+
+      if (diferencia !== 0 && (await tieneLotes(tx, "ENTREGA", detalleID))) {
+        throw new ErrorNegocio("Esta entrega salió de lotes: no se puede cambiar la cantidad. Anúlela y regístrela de nuevo.");
+      }
 
       // libras antes (reales si estaban guardadas, si no estimadas) y después (las digitadas)
       const antes = await pesoMov(tx, contrato.contratoTipoCafe, entrega.cantidadQQ, Number(entrega.totalSacos || 0), entrega.pesoBrutoLb);

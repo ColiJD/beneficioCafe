@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 import { checkRole } from "@/lib/checkRole";
 import { ErrorNegocio, bloquearContrato, moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { descontarLotes, trazabilidadActiva } from "@/lib/lotes";
 import { bloquearDeudasComprador } from "@/lib/abonoDeuda";
 import { registrarCobro, revisarCobro } from "@/lib/cobroSalida";
 
@@ -27,7 +28,9 @@ async function crearRegistro(request) {
       totalSacos,
       pesoBrutoLb,
       descripcion,
+      lotes,
     } = body;
+    const conLote = await trazabilidadActiva();
 
     // 1️⃣ Obtener contrato
     const contrato = await prisma.contratoSalida.findUnique({
@@ -112,6 +115,9 @@ async function crearRegistro(request) {
           totalSacos: Number(totalSacos) || 0,
         },
       });
+
+      // Con trazabilidad, el café sale de lotes clasificados
+      if (conLote) await descontarLotes(tx, lotes, contrato.contratoTipoCafe || tipoCafe, Number(cantidadQQ), "ENTREGA", detalleEntrega.detalleID);
 
       const nuevoTotalEntregado = totalEntregado + Number(cantidadQQ);
       let estadoContrato = "Pendiente";
