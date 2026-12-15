@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Table, Button, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Timeline, Steps, Radio, Spin, Tooltip, message } from "antd";
+import { Table, Button, Drawer, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Timeline, Steps, Radio, Spin, Tooltip, message } from "antd";
 import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
 import { BotonEditar, BotonEliminar, BotonVer, BotonAnalisis } from "@/components/BotonesAccion";
@@ -9,7 +9,8 @@ import { fetchCache } from "@/lib/consultas";
 import { puedeEnModulo } from "@/lib/modulos";
 import { DEFECTOS, MUESTRAS_G } from "@/lib/defectos";
 import { fasesLote, esSeco } from "@/lib/fasesLote";
-import { CheckOutlined } from "@ant-design/icons";
+import CatalogosPanel from "@/components/CatalogosPanel";
+import { CheckOutlined, TagsOutlined } from "@ant-design/icons";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
@@ -259,6 +260,8 @@ export default function ClasificarPage() {
   const puedeCrear = puedeEnModulo(acc, "clasificar", "crear");
   const puedeEditar = puedeEnModulo(acc, "clasificar", "editar");
   const puedeAnular = puedeEnModulo(acc, "clasificar", "eliminar");
+  const puedeCatalogos = puedeEnModulo(acc, "catalogos", "ver");
+  const [verCatalogos, setVerCatalogos] = useState(false);
   const pendientes = [
     { title: "Ingreso", dataIndex: "referenciaTipo" },
     { title: "Fecha", dataIndex: "fecha", render: dia },
@@ -303,7 +306,12 @@ export default function ClasificarPage() {
   return (
     <ProtectedPage>
       {ctx}
-      <EncabezadoPagina titulo="Clasificar café" />
+      <EncabezadoPagina titulo="Clasificar café">
+        {puedeCatalogos && <Button icon={<TagsOutlined />} onClick={() => setVerCatalogos(true)}>Catálogos</Button>}
+      </EncabezadoPagina>
+      <Drawer open={verCatalogos} onClose={() => { setVerCatalogos(false); cargarCatalogos(); }} title="Catálogos: variedad, calidad y finca" width={720} destroyOnHidden>
+        <CatalogosPanel />
+      </Drawer>
       <Tabs items={[
         { key: "p", label: `Por clasificar (${datos.pendientes.length})`, children: <Table rowKey={(p) => p.movimientoID ?? `L${p.loteOrigenID}`} size="small" scroll={{ x: "max-content" }} dataSource={datos.pendientes} columns={pendientes} pagination={{ pageSize: 20 }} locale={{ emptyText: "No hay ingresos por clasificar" }} /> },
         { key: "l", label: "Lotes", children: (

@@ -13,7 +13,7 @@ import {
   CalendarOutlined, SearchOutlined, ReloadOutlined,
   PlusOutlined, AppstoreOutlined, ShoppingCartOutlined,
   ArrowRightOutlined, HistoryOutlined, DropboxOutlined,
-  FilePdfOutlined, DownOutlined, ApartmentOutlined, TagsOutlined
+  FilePdfOutlined, DownOutlined, ApartmentOutlined
 } from "@ant-design/icons";
 import { useRouter } from "next/navigation";
 import useClientAndDesktop from "@/hook/useClientAndDesktop";
@@ -374,16 +374,9 @@ export default function InventarioActualPage() {
                     <Button>Inventario inicial <DownOutlined /></Button>
                   </Dropdown>
                 )}
-                {trazabilidad && (puede("clasificar") || puede("catalogos")) && (
-                  <Space.Compact>
-                    {puede("clasificar") && (
-                      <Button icon={<ApartmentOutlined />} onClick={() => router.push("/private/page/clasificar")}
-                        style={{ background: "#2E7D4F", borderColor: "#2E7D4F", color: "#fff" }}>Clasificar café</Button>
-                    )}
-                    {puede("catalogos") && (
-                      <Button icon={<TagsOutlined />} onClick={() => router.push("/private/page/catalogos")}>Catálogos</Button>
-                    )}
-                  </Space.Compact>
+                {trazabilidad && puede("clasificar") && (
+                  <Button icon={<ApartmentOutlined />} onClick={() => router.push("/private/page/clasificar")}
+                    style={{ background: "#2E7D4F", borderColor: "#2E7D4F", color: "#fff" }}>Clasificar café</Button>
                 )}
                 <Button
                   type="primary"
