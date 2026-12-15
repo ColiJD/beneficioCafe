@@ -1,12 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Table, Button, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Timeline, Steps, Radio, message } from "antd";
+import { Table, Button, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Timeline, Steps, Radio, Spin, Tooltip, message } from "antd";
 import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
+import { BotonEditar, BotonEliminar, BotonVer, BotonAnalisis } from "@/components/BotonesAccion";
 import usePermisos from "@/components/usePermisos";
 import { fetchCache } from "@/lib/consultas";
 import { puedeEnModulo } from "@/lib/modulos";
 import { DEFECTOS, MUESTRAS_G } from "@/lib/defectos";
+import { fasesLote, esSeco } from "@/lib/fasesLote";
+import { CheckOutlined } from "@ant-design/icons";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
@@ -15,9 +18,121 @@ const qq = (v) => truncarDosDecimalesSinRedondear(Number(v)).toFixed(2);
 const proveedor = (p) => p.cliente || p.comprador || "—";
 // "8 % · 20 lb"; con un solo dato, ese; sin datos, raya.
 // Los campos de la tabla 2.2 solo aplican al lote de Café Seco (el servidor lo vuelve a comprobar).
-const esSeco = (producto) => /^caf[eé] seco$/i.test(String(producto ?? "").trim());
 const DANIOS = ["Fermento", "Fenol", "Moho", "Taza áspera"];
 const pctPeso =(pct, peso, u) => [pct != null && `${pct} %`, peso != null && `${peso} ${u ?? ""}`.trim()].filter(Boolean).join(" · ") || "—";
+
+// Desglose de un análisis: primarios y secundarios lado a lado; los defectos con valor resaltados, los de 0 atenuados.
+function Desglose({ a, encabezado }) {
+  return (
+    <div style={{ padding: "4px 8px" }}>
+      {encabezado && <p style={{ marginBottom: 8 }}>Análisis del <b>{dia(a.fecha)}</b> · muestra <b>{a.muestraG} g</b> · responsable <b>{a.responsable}</b> · total <b>{a.totalDefectos}</b></p>}
+      <div style={{ display: "flex", gap: 32, maxWidth: 720 }}>
+        {[["P", "Primarios", a.totalPrimarios], ["S", "Secundarios", a.totalSecundarios]].map(([g, t, tot]) => (
+          <div key={g} style={{ flex: "1 1 0", minWidth: 0 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid #e5e0d8", paddingBottom: 2, marginBottom: 4 }}><b>{t}</b><b>{tot}</b></div>
+            {DEFECTOS[g].map(([k, n]) => (
+              <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 8, opacity: a.defectos[k] ? 1 : 0.45, fontWeight: a.defectos[k] ? 600 : 400 }}>
+                <span>{n}</span><span>{a.defectos[k] ?? 0}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      {a.observaciones && <p style={{ marginTop: 8 }}>Observaciones: {a.observaciones}</p>}
+    </div>
+  );
+}
+
+const COLOR_FASE = { completa: "#1F6B4A", parcial: "#D48806", pendiente: "#bfbfbf" };
+const textoFase = (x) => (x.estado === "completa" ? "Completa" : `${x.estado === "parcial" ? `Incompleta (${x.llenos} de ${x.total})` : "Pendiente"} · falta: ${x.faltan.join(", ")}`);
+const NOMBRE_DEF = Object.fromEntries([...DEFECTOS.P, ...DEFECTOS.S]);
+
+// Círculo de una fase: palomita si está completa, su número si no. Verde completa, naranja incompleta, gris pendiente.
+const Circulo = ({ x, n, onClick, tam = 22 }) => (
+  <span onClick={onClick} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: tam, height: tam, borderRadius: "50%", fontSize: tam > 22 ? 13 : 12, fontWeight: 600, color: "#fff", background: COLOR_FASE[x.estado], cursor: onClick ? "pointer" : "default" }}>
+    {x.estado === "completa" ? <CheckOutlined /> : n}
+  </span>
+);
+
+// En la tabla: las tres fases de un vistazo; el clic abre la pantalla de esa fase.
+function Avance({ l, abrir }) {
+  const f = fasesLote(l);
+  if (!f) return <span style={{ opacity: 0.35 }}>—</span>;
+  return (
+    <Space size={6}>
+      {f.map((x, i) => <Tooltip key={x.clave} title={`${x.nombre}: ${textoFase(x)}`}><span><Circulo x={x} n={i + 1} onClick={abrir[i]} /></span></Tooltip>)}
+    </Space>
+  );
+}
+
+const Dato = ({ k, v }) => (
+  <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "3px 0", borderBottom: "1px dashed #f0ebe3" }}>
+    <span style={{ opacity: 0.6 }}>{k}</span>
+    <span style={{ textAlign: "right", opacity: v == null || v === "—" ? 0.35 : 1 }}>{v ?? "—"}</span>
+  </div>
+);
+function Seccion({ n, titulo, x, children }) {
+  return (
+    <div style={{ flex: "1 1 250px", minWidth: 240, background: "#fff", border: "1px solid #ece7de", borderRadius: 10, padding: "12px 16px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+        <Circulo x={x} n={n} />
+        <b>{titulo}</b>
+        <span style={{ marginLeft: "auto", fontSize: 12, color: COLOR_FASE[x.estado] }}>{x.estado === "completa" ? "Completa" : x.estado === "parcial" ? `Incompleta · ${x.llenos}/${x.total}` : "Pendiente"}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// Fila expandida: una tarjeta por fase con sus datos; lo que está en blanco se ve atenuado.
+function DetalleLote({ l, a, abrirDef, puedeCrear }) {
+  const f = fasesLote(l);
+  const u = l.unidadPeso ?? "";
+  const num = (v, suf = "") => (v == null ? null : `${v.toFixed(2)}${suf}`);
+  const seco = esSeco(l.producto);
+  return (
+    <div style={{ padding: "4px 0" }}>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <Seccion n={1} titulo="Recepción" x={f[0]}>
+          <Dato k="Peso recibido" v={l.pesoRecibido == null ? null : `${num(l.pesoRecibido)} ${u}`} />
+          <Dato k="Humedad" v={num(l.humedad, " %")} />
+          <Dato k="Finca" v={l.finca} />
+          <Dato k="Proveedor" v={proveedor(l) === "—" ? null : proveedor(l)} />
+        </Seccion>
+        <Seccion n={2} titulo="Clasificación" x={f[1]}>
+          <Dato k="Variedad" v={l.variedad} />
+          <Dato k="Calidad" v={l.calidad} />
+          <Dato k="Responsable" v={l.responsable} />
+          <Dato k="Imperfecto" v={l.imperfectoPct == null && l.imperfectoPeso == null ? null : pctPeso(l.imperfectoPct, l.imperfectoPeso, u)} />
+          <Dato k="Exportable" v={l.exportablePct == null && l.exportablePeso == null ? null : pctPeso(l.exportablePct, l.exportablePeso, u)} />
+          {seco && (<>
+            <Dato k="Rendimiento" v={l.rendimiento} />
+            <Dato k="Cereza seca" v={l.cerezaSecaPct == null && l.cerezaSecaPeso == null ? null : pctPeso(l.cerezaSecaPct, l.cerezaSecaPeso, u)} />
+            <Dato k="Cáscara" v={l.cascaraPct == null && l.cascaraPeso == null ? null : pctPeso(l.cascaraPct, l.cascaraPeso, u)} />
+            <Dato k="Grano pelado" v={l.granoPeladoPct == null && l.granoPeladoPeso == null ? null : pctPeso(l.granoPeladoPct, l.granoPeladoPeso, u)} />
+            <Dato k="Taza" v={l.tazaLimpias == null && l.tazaDanio == null ? null : `${l.tazaLimpias ?? "—"} limpias / ${l.tazaDanio ?? "—"} con daño`} />
+            <Dato k="Daño" v={l.descripcionDanio} />
+          </>)}
+        </Seccion>
+        <Seccion n={3} titulo="Análisis de defectos" x={f[2]}>
+          {a === undefined ? <Spin size="small" /> : a ? (
+            <>
+              <Dato k="Fecha" v={dia(a.fecha)} />
+              <Dato k="Muestra" v={`${a.muestraG} g`} />
+              <Dato k="Primarios / Secundarios" v={`${a.totalPrimarios} / ${a.totalSecundarios}`} />
+              <Dato k="Total de defectos" v={a.totalDefectos} />
+              <div style={{ marginTop: 8, display: "flex", gap: 4, flexWrap: "wrap" }}>
+                {Object.entries(a.defectos).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]).map(([k, n]) => <Tag key={k} style={{ marginInlineEnd: 0 }}>{NOMBRE_DEF[k] ?? k}: {n}</Tag>)}
+              </div>
+            </>
+          ) : <span style={{ opacity: 0.6 }}>Todavía no tiene análisis.</span>}
+          <div style={{ marginTop: 8 }}><a onClick={abrirDef}>{a ? "Ver historial o registrar otro" : puedeCrear ? "Registrar análisis" : "Ver"}</a></div>
+        </Seccion>
+      </div>
+      {l.observaciones && <p style={{ marginTop: 8, opacity: 0.7 }}>Observaciones: {l.observaciones}</p>}
+    </div>
+  );
+}
 
 export default function ClasificarPage() {
   const acc = usePermisos();
@@ -30,6 +145,7 @@ export default function ClasificarPage() {
   const [verAnulados, setVerAnulados] = useState(false); // los lotes anulados no estorban en la lista: se ven solo si se pide
   const [traza, setTraza] = useState(null); // historia del lote que se está consultando
   const [cuadre, setCuadre] = useState([]); // inventario contra lotes, por producto
+  const [defExp, setDefExp] = useState({}); // último análisis vigente de cada lote abierto en la tabla (null = sin análisis)
   const [def, setDef] = useState(null); // análisis de defectos del lote elegido: { lote, historial, form }
   const [msg, ctx] = message.useMessage();
 
@@ -101,6 +217,13 @@ export default function ClasificarPage() {
     setTraza(d);
   };
 
+  const cargarDefExp = async (l) => {
+    if (l.loteID in defExp) return;
+    const r = await fetch(`/api/clasificar/${l.loteID}/defectos`);
+    const d = r.ok ? await r.json() : [];
+    setDefExp((x) => ({ ...x, [l.loteID]: d.find((a) => a.estado === "Activo") ?? null }));
+  };
+  const filaLote = (l) => <DetalleLote l={l} a={defExp[l.loteID]} abrirDef={() => abrirDefectos(l)} puedeCrear={puedeCrear} />;
   const abrirDefectos = async (l) => {
     const r = await fetch(`/api/clasificar/${l.loteID}/defectos`);
     const d = await r.json().catch(() => ({}));
@@ -117,6 +240,7 @@ export default function ClasificarPage() {
       if (!res.ok) return msg.error(d.error || "Error");
       msg.success(`Análisis guardado: ${d.totalDefectos} defectos`);
       setDef(null);
+      setDefExp({});
       cargar();
     } finally {
       setGuardando(false);
@@ -127,8 +251,11 @@ export default function ClasificarPage() {
     if (!res.ok) return msg.error((await res.json().catch(() => ({}))).error || "Error");
     msg.success("Análisis anulado");
     setDef(null);
+    setDefExp({});
     cargar();
   };
+  // Los modales se centran en el área de contenido y no en toda la ventana: se corren la mitad del ancho del menú lateral (0 en móvil, donde no hay).
+  const corrido = { left: (typeof document !== "undefined" ? document.querySelector(".ant-layout-sider")?.offsetWidth ?? 0 : 0) / 2 };
   const puedeCrear = puedeEnModulo(acc, "clasificar", "crear");
   const puedeEditar = puedeEnModulo(acc, "clasificar", "editar");
   const puedeAnular = puedeEnModulo(acc, "clasificar", "eliminar");
@@ -142,30 +269,30 @@ export default function ClasificarPage() {
     { title: "", render: (_, p) => puedeCrear && <Button type="primary" size="small" onClick={() => abrir(p)}>Clasificar</Button> },
   ];
   const lotes = [
-    { title: "Lote", dataIndex: "codigo", render: (c, l) => <>{c} {l.origen === "SALDO_ANTERIOR" && <Tag>Saldo anterior</Tag>}{l.estado === "Anulado" && <Tag color="red">Anulado</Tag>}</> },
-    { title: "Fecha", dataIndex: "fecha", render: dia },
-    { title: "Producto", dataIndex: "producto" },
-    { title: "Proveedor", render: (_, l) => proveedor(l) },
-    { title: "Variedad", dataIndex: "variedad", render: (v) => v ?? "—" },
-    { title: "Calidad", dataIndex: "calidad", render: (v) => v ?? "—" },
-    { title: "Finca", dataIndex: "finca", render: (v) => v ?? "—" },
-    { title: "Humedad %", dataIndex: "humedad", align: "right", render: (v) => (v == null ? "—" : v.toFixed(2)) },
-    { title: "Peso recibido", dataIndex: "pesoRecibido", align: "right", render: (v, l) => (v == null ? "—" : `${v.toFixed(2)} ${l.unidadPeso}`) },
-    { title: "Responsable", dataIndex: "responsable", render: (v) => v ?? "—" },
-    { title: "Imperfecto", render: (_, l) => pctPeso(l.imperfectoPct, l.imperfectoPeso, l.unidadPeso) },
-    { title: "Exportable", render: (_, l) => pctPeso(l.exportablePct, l.exportablePeso, l.unidadPeso) },
-    { title: "Defectos", dataIndex: "defectosTotal", align: "right", render: (v, l) => (v == null ? "—" : `${v} (${l.defectosMuestraG} g)`) },
-    { title: "QQ", dataIndex: "cantidadQQ", align: "right", render: qq },
-    { title: "Saldo QQ", dataIndex: "saldoQQ", align: "right", render: qq },
+    { title: "Lote", dataIndex: "codigo", render: (c, l) => (
+      <div>
+        <b>{c}</b> {l.origen === "SALDO_ANTERIOR" && <Tag style={{ marginInlineEnd: 0 }}>Saldo anterior</Tag>}{l.estado === "Anulado" && <Tag color="red" style={{ marginInlineEnd: 0 }}>Anulado</Tag>}
+        <div style={{ opacity: 0.55, fontSize: 12 }}>{l.producto} · {dia(l.fecha)}</div>
+      </div>
+    ) },
+    { title: "Proveedor", render: (_, l) => (proveedor(l) === "—" ? <span style={{ opacity: 0.35 }}>—</span> : proveedor(l)) },
+    { title: "Café", render: (_, l) => (l.variedad || l.calidad || l.finca ? <><div>{[l.variedad, l.calidad].filter(Boolean).join(" · ") || "—"}</div><div style={{ opacity: 0.55, fontSize: 12 }}>{l.finca ?? "—"}</div></> : <span style={{ opacity: 0.35 }}>—</span>) },
+    { title: "Cantidad", align: "right", render: (_, l) => (
+      <div>
+        <b>{qq(l.cantidadQQ)}</b> QQ
+        <div style={{ opacity: 0.55, fontSize: 12 }}>saldo {qq(l.saldoQQ)}</div>
+      </div>
+    ) },
+    { title: "Avance", render: (_, l) => <Avance l={l} abrir={[l.origen === "CLASIFICACION" && puedeEditar ? () => editar(l) : null, l.origen === "CLASIFICACION" && puedeEditar ? () => editar(l) : null, () => abrirDefectos(l)]} /> },
     {
-      title: "", render: (_, l) => (
+      title: "", align: "right", width: 150, render: (_, l) => (
         <Space size="small">
-          <Button size="small" onClick={() => verTraza(l)}>Trazabilidad</Button>
-          {l.origen !== "SALDO_ANTERIOR" && l.estado !== "Anulado" && <Button size="small" onClick={() => abrirDefectos(l)}>Defectos</Button>}
-          {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeEditar && <Button size="small" onClick={() => editar(l)}>Modificar</Button>}
+          <BotonVer titulo="Trazabilidad" onClick={() => verTraza(l)} />
+          {l.origen !== "SALDO_ANTERIOR" && l.estado !== "Anulado" && <BotonAnalisis titulo="Análisis de defectos" onClick={() => abrirDefectos(l)} />}
+          {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeEditar && <BotonEditar titulo="Modificar" onClick={() => editar(l)} />}
           {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeAnular && (
             <Popconfirm title={`¿Anular el lote ${l.codigo}?`} description="El café vuelve a Por clasificar. Solo se puede si el lote no se ha usado." okText="Anular" cancelText="No" onConfirm={() => anular(l)}>
-              <Button size="small" danger>Anular</Button>
+              <BotonEliminar titulo="Anular lote" />
             </Popconfirm>
           )}
         </Space>
@@ -178,11 +305,16 @@ export default function ClasificarPage() {
       {ctx}
       <EncabezadoPagina titulo="Clasificar café" />
       <Tabs items={[
-        { key: "p", label: `Por clasificar (${datos.pendientes.length})`, children: <Table rowKey={(p) => p.movimientoID ?? `L${p.loteOrigenID}`} size="small" dataSource={datos.pendientes} columns={pendientes} pagination={{ pageSize: 20 }} locale={{ emptyText: "No hay ingresos por clasificar" }} /> },
+        { key: "p", label: `Por clasificar (${datos.pendientes.length})`, children: <Table rowKey={(p) => p.movimientoID ?? `L${p.loteOrigenID}`} size="small" scroll={{ x: "max-content" }} dataSource={datos.pendientes} columns={pendientes} pagination={{ pageSize: 20 }} locale={{ emptyText: "No hay ingresos por clasificar" }} /> },
         { key: "l", label: "Lotes", children: (
           <>
-            <div style={{ marginBottom: 8 }}><Switch size="small" checked={verAnulados} onChange={setVerAnulados} /> Mostrar lotes anulados</div>
-            <Table rowKey="loteID" size="small" dataSource={verAnulados ? datos.lotes : datos.lotes.filter((l) => l.estado !== "Anulado")} columns={lotes} pagination={{ pageSize: 20 }} />
+            <div style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <Switch size="small" checked={verAnulados} onChange={setVerAnulados} /> <span style={{ opacity: 0.8 }}>Mostrar lotes anulados</span>
+              <span style={{ marginLeft: "auto", display: "flex", gap: 14, fontSize: 12, opacity: 0.7 }}>
+                {[["completa", "Completa"], ["parcial", "Incompleta"], ["pendiente", "Pendiente"]].map(([e, t]) => <span key={e}><i style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: COLOR_FASE[e], marginRight: 5 }} />{t}</span>)}
+              </span>
+            </div>
+            <Table rowKey="loteID" size="middle" expandable={{ expandedRowRender: filaLote, rowExpandable: (l) => !!fasesLote(l), onExpand: (abierto, l) => abierto && cargarDefExp(l) }} dataSource={verAnulados ? datos.lotes : datos.lotes.filter((l) => l.estado !== "Anulado")} columns={lotes} pagination={{ pageSize: 20 }} />
           </>
         ) },
         { key: "c", label: `Cuadre${cuadre.some((f) => f.diferencia) ? " ⚠" : ""}`, children: (
@@ -200,7 +332,7 @@ export default function ClasificarPage() {
           </>
         ) },
       ]} />
-      <Modal open={!!def} title={def ? `Defectos · ${def.lote.codigo} · ${def.lote.producto}` : ""} width={760} onCancel={() => setDef(null)}
+      <Modal open={!!def} centered style={corrido} title={def ? `Defectos · ${def.lote.codigo} · ${def.lote.producto}` : ""} width={760} styles={{ body: { maxHeight: "70vh", overflowY: "auto", paddingRight: 8 } }} onCancel={() => setDef(null)}
         footer={[<Button key="c" onClick={() => setDef(null)}>Cerrar</Button>, puedeCrear && <Button key="g" type="primary" loading={guardando} disabled={!def?.form.muestraG} onClick={guardarDefectos}>Guardar análisis</Button>]}>
         {def && (
           <>
@@ -210,19 +342,19 @@ export default function ClasificarPage() {
             </Radio.Group>
             <div style={{ display: "flex", gap: 24, marginTop: 12, opacity: def.form.muestraG ? 1 : 0.5 }}>
               {[["P", "Defectos primarios"], ["S", "Defectos secundarios"]].map(([g, titulo]) => (
-                <div key={g} style={{ flex: 1 }}>
+                <div key={g} style={{ flex: "1 1 0", minWidth: 0 }}>
                   <p><b>{titulo}</b></p>
                   {DEFECTOS[g].map(([k, nombre]) => (
-                    <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 8 }}>
+                    <div key={k} style={{ display: "grid", gridTemplateColumns: "1fr 90px", alignItems: "center", marginBottom: 6, gap: 8 }}>
                       <span>{nombre}</span>
-                      <InputNumber min={0} precision={0} size="small" style={{ width: 90 }} disabled={!def.form.muestraG} placeholder="Dato" value={def.form.defectos[k]} onChange={(v) => setDef({ ...def, form: { ...def.form, defectos: { ...def.form.defectos, [k]: v } } })} />
+                      <InputNumber min={0} precision={0} size="small" style={{ width: "100%" }} disabled={!def.form.muestraG} placeholder="Dato" value={def.form.defectos[k]} onChange={(v) => setDef({ ...def, form: { ...def.form, defectos: { ...def.form.defectos, [k]: v } } })} />
                     </div>
                   ))}
                   <p><b>Subtotal {g === "P" ? "primarios" : "secundarios"}: {sumaDef(g)}</b></p>
                 </div>
               ))}
             </div>
-            <p><b>Total general de defectos: {sumaDef("P") + sumaDef("S")}</b></p>
+            <p style={{ textAlign: "center", fontSize: 16 }}><b>Total general de defectos: {sumaDef("P") + sumaDef("S")}</b></p>
             <p style={{ marginTop: 8 }}>Responsable del análisis</p>
             <Input maxLength={100} placeholder="Si lo deja vacío, será su usuario" value={def.form.responsable} onChange={(e) => setDef({ ...def, form: { ...def.form, responsable: e.target.value } })} />
             <p style={{ marginTop: 8 }}>Observaciones (opcional)</p>
@@ -231,6 +363,7 @@ export default function ClasificarPage() {
               <>
                 <p style={{ marginTop: 16 }}><b>Análisis anteriores</b></p>
                 <Table rowKey="analisisID" size="small" pagination={false} dataSource={def.historial}
+                  expandable={{ expandedRowRender: (a) => <Desglose a={a} /> }}
                   columns={[
                     { title: "Fecha", dataIndex: "fecha", render: dia },
                     { title: "Muestra", dataIndex: "muestraG", render: (v) => `${v} g` },
@@ -239,7 +372,7 @@ export default function ClasificarPage() {
                     { title: "Total", dataIndex: "totalDefectos", align: "right" },
                     { title: "Responsable", dataIndex: "responsable" },
                     { title: "", render: (_, a) => (a.estado === "Anulado" ? <Tag color="red">Anulado</Tag> : puedeAnular && (
-                      <Popconfirm title="¿Anular este análisis?" okText="Anular" cancelText="No" onConfirm={() => anularAnalisis(a)}><Button size="small" danger>Anular</Button></Popconfirm>
+                      <Popconfirm title="¿Anular este análisis?" okText="Anular" cancelText="No" onConfirm={() => anularAnalisis(a)}><BotonEliminar titulo="Anular análisis" /></Popconfirm>
                     )) },
                   ]} />
               </>
@@ -247,7 +380,7 @@ export default function ClasificarPage() {
           </>
         )}
       </Modal>
-      <Modal open={!!traza} title={traza ? `Trazabilidad · ${traza.lote.codigo}` : ""} footer={null} width={720} onCancel={() => setTraza(null)}>
+      <Modal open={!!traza} centered style={corrido} title={traza ? `Trazabilidad · ${traza.lote.codigo}` : ""} footer={null} width={720} onCancel={() => setTraza(null)}>
         {traza && (
           <>
             <p>
@@ -274,7 +407,7 @@ export default function ClasificarPage() {
           </>
         )}
       </Modal>
-      <Modal open={!!form} title={form ? (form.loteID ? `Modificar lote ${form.codigo} · ${form.producto}` : `Clasificar · ${form.producto} · ${form.referenciaTipo}`) : ""} onCancel={() => setForm(null)}
+      <Modal open={!!form} centered style={corrido} title={form ? (form.loteID ? `Modificar lote ${form.codigo} · ${form.producto}` : `Clasificar · ${form.producto} · ${form.referenciaTipo}`) : ""} onCancel={() => setForm(null)}
         footer={[
           <Button key="c" onClick={() => setForm(null)}>Cancelar</Button>,
           paso === 1 && <Button key="a" onClick={() => setPaso(0)}>Anterior</Button>,
