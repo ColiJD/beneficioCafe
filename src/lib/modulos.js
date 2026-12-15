@@ -110,6 +110,7 @@ const RUTAS = [
   ["/private/page/inventario", "inventario"],
   ["/private/page/secadora", "secadoras"],
   ["/private/page/clasificar", "clasificar"],
+  ["/private/page/lote", "clasificar"], // página a la que lleva el QR del lote
   ["/private/page/catalogos", "catalogos"],
   // Central de registros: solo si puede ver alguno de los registros que lista
   ["/private/page/registros", ["reg-compras", "reg-ventas", "reg-depositos", "reg-liqDepositos", "reg-contratos",

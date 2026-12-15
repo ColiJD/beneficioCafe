@@ -1,4 +1,5 @@
 // Avance de un lote en sus tres fases: 1 Recepción, 2 Clasificación, 3 Análisis de defectos.
+// Finca, variedad y calidad valen por su ID (lista) o por su nombre (consulta de un lote).
 // Cada fase mira sus campos: todos llenos = completa, ninguno = pendiente, algunos = incompleta (parcial).
 // shortcut: las observaciones no cuentan (son una nota libre) y el análisis solo es completo o pendiente (los defectos sin dato se guardan como 0).
 
@@ -11,13 +12,13 @@ export function fasesLote(l) {
   if (!l || l.origen === "SALDO_ANTERIOR" || l.estado === "Anulado") return null;
   const recepcion = [
     ["Peso recibido", lleno(l.pesoRecibido)],
-    ["Finca", lleno(l.fincaID)],
+    ["Finca", lleno(l.fincaID) || lleno(l.finca)],
     ["Humedad", lleno(l.humedad)],
     ["Proveedor", lleno(l.cliente) || lleno(l.comprador)],
   ];
   const clasificacion = [
-    ["Variedad", lleno(l.variedadID)],
-    ["Calidad", lleno(l.calidadID)],
+    ["Variedad", lleno(l.variedadID) || lleno(l.variedad)],
+    ["Calidad", lleno(l.calidadID) || lleno(l.calidad)],
     ["Responsable", lleno(l.responsable)],
     ["Imperfecto", alguno(l.imperfectoPct, l.imperfectoPeso)],
     ["Exportable", alguno(l.exportablePct, l.exportablePeso)],
