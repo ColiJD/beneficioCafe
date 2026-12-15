@@ -20,7 +20,8 @@ export async function siguienteCodigo(tx, cosecha) {
 
 // Ingresos al inventario (Entrada) posteriores al corte del saldo anterior, con lo que falta por clasificar.
 // Una compra directa trae su proveedor; el resto se completa en la ficha.
-// Se excluye el café que vuelve de un secado hecho con lote: ya tiene su propio lote.
+// Se excluye el café que vuelve de un secado hecho con lote (ya tiene su propio lote) y las devoluciones por anular una entrega o liquidación:
+// con lote, la anulación ya lo reintegra al lote; sin lote, la salida original nunca restó de pendientes y la devolución la compensa.
 export const SQL_PENDIENTES = `
   SELECT m.movimientoID, m.fecha, m.referenciaTipo, m.cantidadQQ, m.cantidadSacos, m.pesoBrutoLb, ic.productoID, p.productName AS producto,
          c.clienteID, c.compradorID,
@@ -36,11 +37,20 @@ export const SQL_PENDIENTES = `
   LEFT JOIN secado sd ON m.referenciaTipo LIKE '%Secado #%' AND sd.secadoId = m.referenciaID
   WHERE m.tipoMovimiento = 'Entrada'
     AND sd.loteID IS NULL
-    AND NOT EXISTS (
-      SELECT 1 FROM lotemovimiento lm WHERE lm.revertido = 1 AND (
-        (m.referenciaTipo = 'Anulación Entrega Contrato' AND lm.referenciaTipo = 'ENTREGA' AND m.nota LIKE CONCAT('%entrega #', lm.referenciaID, ' (%'))
-        OR (m.referenciaTipo = 'Anulación Liquidación Salida' AND lm.referenciaTipo = 'LIQSALIDA' AND lm.referenciaID = m.referenciaID)))
+    AND m.referenciaTipo NOT IN ('Anulación Entrega Contrato', 'Anulación Liquidación Salida')
+    AND m.referenciaTipo NOT LIKE 'Anulación de Secado #%' AND m.referenciaTipo NOT LIKE 'Cancelación de Secado #%'
     AND m.movimientoID > (SELECT COALESCE(MAX(referenciaID), 0) FROM lote WHERE origen = 'SALDO_ANTERIOR')`;
+
+// Café que salió a secar sin lote después del corte (secados vigentes): salió del inventario sin pasar por lotes y se resta de lo pendiente.
+// Si el secado se anula, su devolución no cuenta como pendiente (arriba) y la salida deja de restarse (por el estado).
+export const SQL_SECADO_SIN_LOTE = `
+  SELECT ic.productoID, SUM(m.cantidadQQ) AS qq
+  FROM movimientoinventario m
+  JOIN inventariocliente ic ON ic.inventarioClienteID = m.inventarioClienteID
+  JOIN secado sd ON m.referenciaTipo LIKE 'Inicio de Secado #%' AND sd.secadoId = m.referenciaID
+  WHERE m.tipoMovimiento = 'Salida' AND sd.loteID IS NULL AND sd.estado NOT IN ('Anulado', 'Cancelado')
+    AND m.movimientoID > (SELECT COALESCE(MAX(referenciaID), 0) FROM lote WHERE origen = 'SALDO_ANTERIOR')
+  GROUP BY ic.productoID`;
 
 /** Valida la ficha de clasificación; devuelve los datos limpios o lanza ErrorNegocio. */
 export function validarFicha(b) {
