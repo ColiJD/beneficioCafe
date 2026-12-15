@@ -3,14 +3,14 @@ import { useEffect, useState } from "react";
 import { Table, Button, Drawer, Modal, Input, InputNumber, Select, AutoComplete, Tag, Tabs, Popconfirm, Space, Switch, Timeline, Steps, Radio, Spin, Tooltip, message } from "antd";
 import ProtectedPage from "@/components/ProtectedPage";
 import EncabezadoPagina from "@/components/EncabezadoPagina";
-import { BotonEditar, BotonEliminar, BotonVer, BotonAnalisis } from "@/components/BotonesAccion";
+import { BotonEditar, BotonEliminar, BotonVer, BotonAnalisis, BotonPdf } from "@/components/BotonesAccion";
 import usePermisos from "@/components/usePermisos";
 import { fetchCache } from "@/lib/consultas";
 import { puedeEnModulo } from "@/lib/modulos";
 import { DEFECTOS, MUESTRAS_G } from "@/lib/defectos";
 import { fasesLote, esSeco } from "@/lib/fasesLote";
 import CatalogosPanel from "@/components/CatalogosPanel";
-import { CheckOutlined, TagsOutlined } from "@ant-design/icons";
+import { CheckOutlined, TagsOutlined, FilePdfOutlined } from "@ant-design/icons";
 import { truncarDosDecimalesSinRedondear } from "@/lib/calculoCafe";
 
 const dia = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
@@ -218,6 +218,20 @@ export default function ClasificarPage() {
     setTraza(d);
   };
 
+  // PDF: cada uno por separado (por clasificar, lotes y la ficha de un lote).
+  const lotesVisibles = verAnulados ? datos.lotes : datos.lotes.filter((l) => l.estado !== "Anulado");
+  const exportar = async (que) => {
+    const pdf = await import("@/Doc/Reportes/clasificar");
+    if (que === "p") return datos.pendientes.length ? pdf.pdfPorClasificar(datos.pendientes) : msg.warning("No hay ingresos por clasificar");
+    return lotesVisibles.length ? pdf.pdfLotes(lotesVisibles, { anulados: verAnulados }) : msg.warning("No hay lotes para exportar");
+  };
+  const fichaPDF = async (l) => {
+    const [t, d] = await Promise.all([fetch(`/api/clasificar/${l.loteID}/trazabilidad`), fetch(`/api/clasificar/${l.loteID}/defectos`)]);
+    const traza = await t.json().catch(() => ({}));
+    if (!t.ok) return msg.error(traza.error || "No se pudo consultar el lote");
+    const pdf = await import("@/Doc/Reportes/clasificar");
+    pdf.pdfFichaLote(traza, d.ok ? await d.json() : []);
+  };
   const cargarDefExp = async (l) => {
     if (l.loteID in defExp) return;
     const r = await fetch(`/api/clasificar/${l.loteID}/defectos`);
@@ -262,6 +276,7 @@ export default function ClasificarPage() {
   const puedeAnular = puedeEnModulo(acc, "clasificar", "eliminar");
   const puedeCatalogos = puedeEnModulo(acc, "catalogos", "ver");
   const [verCatalogos, setVerCatalogos] = useState(false);
+  const [pestana, setPestana] = useState("p"); // p = por clasificar, l = lotes, c = cuadre
   const pendientes = [
     { title: "Ingreso", dataIndex: "referenciaTipo" },
     { title: "Fecha", dataIndex: "fecha", render: dia },
@@ -288,9 +303,10 @@ export default function ClasificarPage() {
     ) },
     { title: "Avance", render: (_, l) => <Avance l={l} abrir={[l.origen === "CLASIFICACION" && puedeEditar ? () => editar(l) : null, l.origen === "CLASIFICACION" && puedeEditar ? () => editar(l) : null, () => abrirDefectos(l)]} /> },
     {
-      title: "", align: "right", width: 150, render: (_, l) => (
+      title: "", align: "right", width: 190, render: (_, l) => (
         <Space size="small">
           <BotonVer titulo="Trazabilidad" onClick={() => verTraza(l)} />
+          <BotonPdf titulo="Ficha del lote en PDF" onClick={() => fichaPDF(l)} />
           {l.origen !== "SALDO_ANTERIOR" && l.estado !== "Anulado" && <BotonAnalisis titulo="Análisis de defectos" onClick={() => abrirDefectos(l)} />}
           {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeEditar && <BotonEditar titulo="Modificar" onClick={() => editar(l)} />}
           {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeAnular && (
@@ -307,12 +323,21 @@ export default function ClasificarPage() {
     <ProtectedPage>
       {ctx}
       <EncabezadoPagina titulo="Clasificar café">
-        {puedeCatalogos && <Button icon={<TagsOutlined />} onClick={() => setVerCatalogos(true)}>Catálogos</Button>}
+        <div role="toolbar" aria-label="Herramientas" style={{ display: "flex", flexWrap: "nowrap", whiteSpace: "nowrap", gap: 4, padding: 4, border: "1px solid #e4ddd0", borderRadius: 8, background: "#fff" }}>
+          <Tooltip title="Exportar a PDF lo que se ve en esta pestaña">
+            <Button type="text" icon={<FilePdfOutlined />} disabled={pestana === "c"} onClick={() => exportar(pestana)}>Exportar PDF</Button>
+          </Tooltip>
+          {puedeCatalogos && (
+            <Tooltip title="Catálogos: variedad, calidad y finca">
+              <Button type="text" icon={<TagsOutlined />} onClick={() => setVerCatalogos(true)}>Catálogos</Button>
+            </Tooltip>
+          )}
+        </div>
       </EncabezadoPagina>
       <Drawer open={verCatalogos} onClose={() => { setVerCatalogos(false); cargarCatalogos(); }} title="Catálogos: variedad, calidad y finca" width={720} destroyOnHidden>
         <CatalogosPanel />
       </Drawer>
-      <Tabs items={[
+      <Tabs activeKey={pestana} onChange={setPestana} items={[
         { key: "p", label: `Por clasificar (${datos.pendientes.length})`, children: <Table rowKey={(p) => p.movimientoID ?? `L${p.loteOrigenID}`} size="small" scroll={{ x: "max-content" }} dataSource={datos.pendientes} columns={pendientes} pagination={{ pageSize: 20 }} locale={{ emptyText: "No hay ingresos por clasificar" }} /> },
         { key: "l", label: "Lotes", children: (
           <>
@@ -322,7 +347,7 @@ export default function ClasificarPage() {
                 {[["completa", "Completa"], ["parcial", "Incompleta"], ["pendiente", "Pendiente"]].map(([e, t]) => <span key={e}><i style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: COLOR_FASE[e], marginRight: 5 }} />{t}</span>)}
               </span>
             </div>
-            <Table rowKey="loteID" size="middle" expandable={{ expandedRowRender: filaLote, rowExpandable: (l) => !!fasesLote(l), onExpand: (abierto, l) => abierto && cargarDefExp(l) }} dataSource={verAnulados ? datos.lotes : datos.lotes.filter((l) => l.estado !== "Anulado")} columns={lotes} pagination={{ pageSize: 20 }} />
+            <Table rowKey="loteID" size="middle" expandable={{ expandedRowRender: filaLote, rowExpandable: (l) => !!fasesLote(l), onExpand: (abierto, l) => abierto && cargarDefExp(l) }} dataSource={lotesVisibles} columns={lotes} pagination={{ pageSize: 20 }} />
           </>
         ) },
         { key: "c", label: `Cuadre${cuadre.some((f) => f.diferencia) ? " ⚠" : ""}`, children: (
