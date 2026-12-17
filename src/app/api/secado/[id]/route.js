@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { ErrorNegocio, moverInventario, respuestaError } from "@/lib/inventarioMov";
+import { ErrorNegocio, movimientoOriginal, moverInventario, pesoMov, respuestaError } from "@/lib/inventarioMov";
 
 export async function GET(req, { params }) {
   const sessionOrResponse = await checkRole(req);
@@ -34,7 +34,9 @@ export async function PUT(req, { params }) {
       fechaFin,
       estado,
       observaciones,
-      productoIdDestino
+      productoIdDestino,
+      sacosSalida,
+      pesoBrutoLbSalida
     } = body;
 
     const result = await prisma.$transaction(async (tx) => {
@@ -69,7 +71,10 @@ export async function PUT(req, { params }) {
       // Si el proceso finaliza, sumamos al inventario el café seco
       if (estado === "Finalizado") {
         const prodDestino = Number(productoIdDestino || secado.productoIdDestino || secado.productoId);
-        const inventario = await moverInventario(tx, prodDestino, Number(cantidadSalidaQQ));
+        // Peso real y sacos si se capturaron; si no, se estima desde el oro más la tara de los sacos
+        const sacos = Number(sacosSalida) > 0 ? Number(sacosSalida) : 0;
+        const peso = await pesoMov(tx, prodDestino, Number(cantidadSalidaQQ), sacos, pesoBrutoLbSalida);
+        const inventario = await moverInventario(tx, prodDestino, Number(cantidadSalidaQQ), sacos, peso.pesoBrutoLb);
 
         await tx.movimientoinventario.create({
           data: {
@@ -78,8 +83,9 @@ export async function PUT(req, { params }) {
             referenciaTipo: `Finalización de Secado #${id}`,
             referenciaID: Number(id),
             cantidadQQ: Number(cantidadSalidaQQ),
-            pesoBrutoLb: inventario.pesoMovido,
-            pesoEstimado: true,
+            cantidadSacos: sacos,
+            pesoBrutoLb: peso.pesoBrutoLb,
+            pesoEstimado: peso.pesoEstimado,
             nota: "Entrada por finalización de secado",
           }
         });
@@ -146,7 +152,10 @@ export async function DELETE(req, { params }) {
       // Si ya estaba finalizado, primero se quita el café seco que se había sumado (puede fallar si ya se usó)
       if (secado.estado === "Finalizado") {
         const prodDestino = Number(secado.productoIdDestino || secado.productoId);
-        const invSalida = await moverInventario(tx, prodDestino, -Number(secado.cantidadSalidaQQ));
+        // Se quitan las mismas libras y sacos con que entró (reales o estimadas); sin movimiento original, se estima
+        const original = await movimientoOriginal(tx, [`Finalización de Secado #${id}`]);
+        const lbOriginal = original?.pesoBrutoLb != null ? -Number(original.pesoBrutoLb) : undefined;
+        const invSalida = await moverInventario(tx, prodDestino, -Number(secado.cantidadSalidaQQ), 0, lbOriginal);
         await tx.movimientoinventario.create({
           data: {
             inventarioClienteID: invSalida.inventarioClienteID,
@@ -154,8 +163,9 @@ export async function DELETE(req, { params }) {
             referenciaTipo: `Anulación de Secado #${id}`,
             referenciaID: Number(id),
             cantidadQQ: Number(secado.cantidadSalidaQQ),
+            cantidadSacos: Number(original?.cantidadSacos ?? 0),
             pesoBrutoLb: invSalida.pesoMovido,
-            pesoEstimado: true,
+            pesoEstimado: original?.pesoEstimado ?? true,
             nota: "Reversión de salida por anulación",
           }
         });
