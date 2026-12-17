@@ -92,6 +92,7 @@ async function crearRegistro(request) {
           referenciaTipo: "Entrega Contrato Salida",
           referenciaID: Number(contratoID), // Enlazamos al Contrato
           cantidadQQ: Number(cantidadQQ),
+          cantidadSacos: Number(totalSacos) || 0,
           ...peso,
           nota: `Entrega de contrato #${contratoID} (Producto: ${
             contrato.contratoTipoCafe || tipoCafe

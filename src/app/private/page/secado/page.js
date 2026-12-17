@@ -36,6 +36,8 @@ export default function PageSecado() {
   // cantidadEntradaQQ: lo que el usuario escribe → ya son QQ Oro (igual que el inventario)
   const [cantidadEntradaQQ, setCantidadEntradaQQ] = useState(0);
   const [humedadInicial, setHumedadInicial] = useState(45);
+  const [pesoBrutoLbEntrada, setPesoBrutoLbEntrada] = useState(null);
+  const [sacosEntrada, setSacosEntrada] = useState(null);
   const [observaciones, setObservaciones] = useState("");
 
   // --- Estados del modal de FINALIZAR ---
@@ -45,6 +47,8 @@ export default function PageSecado() {
   // cantidadSalidaQQ: sugerido y editable, en QQ Oro (misma unidad que entró)
   const [cantidadSalidaQQ, setCantidadSalidaQQ] = useState(0);
   const [calculadoSugerido, setCalculadoSugerido] = useState(0);
+  const [sacosSalida, setSacosSalida] = useState(null);
+  const [pesoBrutoLbSalida, setPesoBrutoLbSalida] = useState(null);
 
   const [previewVisible, setPreviewVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -112,6 +116,8 @@ export default function PageSecado() {
       productoIdDestino: productoIdDestino?.value || productoIdDestino,
       cantidadEntradaQQ,   // QQ Oro → se descuenta del inventario de café húmedo
       humedadInicial,
+      pesoBrutoLbEntrada: Number(pesoBrutoLbEntrada) > 0 ? Number(pesoBrutoLbEntrada) : undefined,
+      sacosEntrada: Number(sacosEntrada) > 0 ? Number(sacosEntrada) : undefined,
       observaciones
     };
     try {
@@ -141,6 +147,8 @@ export default function PageSecado() {
     setCalculadoSugerido(sugerido);
     setCantidadSalidaQQ(sugerido);
     setHumedadFinal(12);
+    setSacosSalida(null);
+    setPesoBrutoLbSalida(null);
     setFinalizarModal(true);
   };
 
@@ -150,6 +158,8 @@ export default function PageSecado() {
     const payload = {
       humedadFinal,
       cantidadSalidaQQ,   // QQ Oro → entra al inventario de café seco
+      sacosSalida,        // opcionales: si faltan, la API estima las libras desde el oro
+      pesoBrutoLbSalida,
       fechaFin: new Date(),
       estado: "Finalizado"
     };
@@ -178,6 +188,8 @@ export default function PageSecado() {
     setProductoIdDestino(null);
     setCantidadEntradaQQ(0);
     setHumedadInicial(45);
+    setPesoBrutoLbEntrada(null);
+    setSacosEntrada(null);
     setObservaciones("");
   };
 
@@ -308,6 +320,8 @@ export default function PageSecado() {
       tooltip: "Ingrese los Quintales Oro que entran a secar (misma unidad que el inventario)"
     },
     { label: "Humedad Inicial (%)", value: humedadInicial, setter: setHumedadInicial, type: "Float" },
+    { label: "Peso bruto (lb) - opcional", value: pesoBrutoLbEntrada, setter: setPesoBrutoLbEntrada, type: "Float", tooltip: "Peso real del café húmedo que entra a secar. Si se deja vacío, se estima desde el oro" },
+    { label: "Sacos - opcional", value: sacosEntrada, setter: setSacosEntrada, type: "integer" },
     { label: "Observaciones Generales", value: observaciones, setter: setObservaciones, type: "text" }
   ];
 
@@ -507,6 +521,20 @@ export default function PageSecado() {
                   min={0}
                   max={selectedSecado.cantidadEntradaQQ}
                 />
+
+                <Row gutter={16} style={{ marginTop: 12 }}>
+                  <Col span={12}>
+                    <Text strong style={{ display: "block", marginBottom: "4px", fontSize: "13px" }}>PESO BRUTO SECO (LB)</Text>
+                    <InputNumber style={{ width: "100%" }} value={pesoBrutoLbSalida} onChange={setPesoBrutoLbSalida} min={0} placeholder="Opcional" />
+                  </Col>
+                  <Col span={12}>
+                    <Text strong style={{ display: "block", marginBottom: "4px", fontSize: "13px" }}>SACOS</Text>
+                    <InputNumber style={{ width: "100%" }} value={sacosSalida} onChange={setSacosSalida} min={0} precision={0} placeholder="Opcional" />
+                  </Col>
+                </Row>
+                <Text type="secondary" style={{ fontSize: "11px", display: "block", marginTop: 4 }}>
+                  Con el peso de la báscula y los sacos, las libras del inventario cuadran con las ventas. Si se dejan vacíos, se estiman desde el oro.
+                </Text>
               </div>
             </div>
           )}

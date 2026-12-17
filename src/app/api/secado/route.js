@@ -1,7 +1,7 @@
 import { unaSolaVez } from "@/lib/unaSolaVez";
 import prisma from "@/lib/prisma";
 import { checkRole } from "@/lib/checkRole";
-import { moverInventario, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
+import { moverInventario, pesoMov, respuestaError, TX_ESPERA } from "@/lib/inventarioMov";
 
 export async function GET(req) {
   const sessionOrResponse = await checkRole(req, [
@@ -40,7 +40,9 @@ async function crearRegistro(req) {
       cantidadEntradaQQ, 
       humedadInicial, 
       observaciones, 
-      fechaInicio 
+      fechaInicio,
+      sacosEntrada,
+      pesoBrutoLbEntrada
     } = body;
 
     if (!(Number(secadoraId) > 0) || !(Number(productoId) > 0) || !(Number(cantidadEntradaQQ) > 0)) {
@@ -70,7 +72,10 @@ async function crearRegistro(req) {
       });
 
       // Descontar el producto que entra a secar, solo si el saldo alcanza en ese momento
-      const inventario = await moverInventario(tx, productoId, -Number(cantidadEntradaQQ));
+      // Peso real y sacos si se capturaron; si no, se estima desde el oro más la tara de los sacos
+      const sacos = Number(sacosEntrada) > 0 ? Number(sacosEntrada) : 0;
+      const peso = await pesoMov(tx, productoId, Number(cantidadEntradaQQ), sacos, pesoBrutoLbEntrada);
+      const inventario = await moverInventario(tx, productoId, -Number(cantidadEntradaQQ), sacos, -peso.pesoBrutoLb);
 
       // Registrar movimiento de inventario
       await tx.movimientoinventario.create({
@@ -80,8 +85,9 @@ async function crearRegistro(req) {
           referenciaTipo: `Inicio de Secado #${nuevoSecado.secadoId}`,
           referenciaID: nuevoSecado.secadoId,
           cantidadQQ: Number(cantidadEntradaQQ),
-          pesoBrutoLb: inventario.pesoMovido,
-          pesoEstimado: true,
+          cantidadSacos: sacos,
+          pesoBrutoLb: peso.pesoBrutoLb,
+          pesoEstimado: peso.pesoEstimado,
           nota: "Salida de inventario por inicio de proceso de secado",
         }
       });

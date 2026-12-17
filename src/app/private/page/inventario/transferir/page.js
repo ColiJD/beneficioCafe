@@ -21,6 +21,7 @@ export default function ConvertirCafe() {
   const [cantidadQQ, setCantidadQQ] = useState("");
   const [librasSalen, setLibrasSalen] = useState("");
   const [librasEntran, setLibrasEntran] = useState("");
+  const [sacos, setSacos] = useState("");
   const [nota, setNota] = useState("");
 
   const [errors, setErrors] = useState({});
@@ -88,6 +89,7 @@ export default function ConvertirCafe() {
       // opcionales: si se dejan vacías, el servidor las estima desde el oro de cada producto
       pesoSalidaLb: parseFloat(librasSalen) || undefined,
       pesoEntradaLb: parseFloat(librasEntran) || undefined,
+      sacos: parseInt(sacos, 10) || undefined,
       nota,
     };
 
@@ -111,6 +113,7 @@ export default function ConvertirCafe() {
         });
         setLibrasSalen("");
         setLibrasEntran("");
+        setSacos("");
       } else {
         messageApi.error(data.error || "Error en la conversión");
       }
@@ -160,6 +163,12 @@ export default function ConvertirCafe() {
       value: librasEntran,
       setter: setLibrasEntran,
       type: "Float",
+    },
+    {
+      label: "Sacos (opcional)",
+      value: sacos,
+      setter: setSacos,
+      type: "integer",
     },
     {
       label: "Nota",
