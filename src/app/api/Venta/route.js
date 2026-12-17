@@ -99,6 +99,7 @@ async function crearRegistro(request) {
           referenciaTipo: `Venta directa #${registro.compraId}`,
           referenciaID: registro.compraId,
           cantidadQQ: new Prisma.Decimal(cantidadQQ),
+          cantidadSacos: new Prisma.Decimal(totalSacos),
           ...peso,
           nota: `Salida de café por venta a comprador ${compradorID}`,
         },
