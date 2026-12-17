@@ -99,7 +99,9 @@ export async function PUT(req, { params }) {
 
       if (estado === "Cancelado") {
         // Si cancela, devolvemos al inventario lo que entró
-        const inventario = await moverInventario(tx, Number(secado.productoId), Number(secado.cantidadEntradaQQ));
+        // Se devuelven las mismas libras y sacos con que salió (reales o estimadas)
+        const original = await movimientoOriginal(tx, [`Inicio de Secado #${id}`]);
+        const inventario = await moverInventario(tx, Number(secado.productoId), Number(secado.cantidadEntradaQQ), 0, original?.pesoBrutoLb != null ? Number(original.pesoBrutoLb) : undefined);
 
         await tx.movimientoinventario.create({
           data: {
@@ -108,8 +110,9 @@ export async function PUT(req, { params }) {
             referenciaTipo: `Cancelación de Secado #${id}`,
             referenciaID: Number(id),
             cantidadQQ: Number(secado.cantidadEntradaQQ),
+            cantidadSacos: Number(original?.cantidadSacos ?? 0),
             pesoBrutoLb: inventario.pesoMovido,
-            pesoEstimado: true,
+            pesoEstimado: original?.pesoEstimado ?? true,
             nota: "Devolución por cancelación de secado",
           }
         });
@@ -172,7 +175,8 @@ export async function DELETE(req, { params }) {
       }
 
       // Devolvemos el café mojado que entró originalmente
-      const invEntrada = await moverInventario(tx, Number(secado.productoId), Number(secado.cantidadEntradaQQ));
+      const inicio = await movimientoOriginal(tx, [`Inicio de Secado #${id}`]);
+      const invEntrada = await moverInventario(tx, Number(secado.productoId), Number(secado.cantidadEntradaQQ), 0, inicio?.pesoBrutoLb != null ? Number(inicio.pesoBrutoLb) : undefined);
       await tx.movimientoinventario.create({
         data: {
           inventarioClienteID: invEntrada.inventarioClienteID,
@@ -180,8 +184,9 @@ export async function DELETE(req, { params }) {
           referenciaTipo: `Anulación de Secado #${id}`,
           referenciaID: Number(id),
           cantidadQQ: Number(secado.cantidadEntradaQQ),
+          cantidadSacos: Number(inicio?.cantidadSacos ?? 0),
           pesoBrutoLb: invEntrada.pesoMovido,
-          pesoEstimado: true,
+          pesoEstimado: inicio?.pesoEstimado ?? true,
           nota: "Reversión de entrada por anulación",
         }
       });

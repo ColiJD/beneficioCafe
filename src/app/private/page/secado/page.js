@@ -36,6 +36,8 @@ export default function PageSecado() {
   // cantidadEntradaQQ: lo que el usuario escribe → ya son QQ Oro (igual que el inventario)
   const [cantidadEntradaQQ, setCantidadEntradaQQ] = useState(0);
   const [humedadInicial, setHumedadInicial] = useState(45);
+  const [pesoBrutoLbEntrada, setPesoBrutoLbEntrada] = useState(null);
+  const [sacosEntrada, setSacosEntrada] = useState(null);
   const [observaciones, setObservaciones] = useState("");
 
   // --- Estados del modal de FINALIZAR ---
@@ -114,6 +116,8 @@ export default function PageSecado() {
       productoIdDestino: productoIdDestino?.value || productoIdDestino,
       cantidadEntradaQQ,   // QQ Oro → se descuenta del inventario de café húmedo
       humedadInicial,
+      pesoBrutoLbEntrada: Number(pesoBrutoLbEntrada) > 0 ? Number(pesoBrutoLbEntrada) : undefined,
+      sacosEntrada: Number(sacosEntrada) > 0 ? Number(sacosEntrada) : undefined,
       observaciones
     };
     try {
@@ -184,6 +188,8 @@ export default function PageSecado() {
     setProductoIdDestino(null);
     setCantidadEntradaQQ(0);
     setHumedadInicial(45);
+    setPesoBrutoLbEntrada(null);
+    setSacosEntrada(null);
     setObservaciones("");
   };
 
@@ -314,6 +320,8 @@ export default function PageSecado() {
       tooltip: "Ingrese los Quintales Oro que entran a secar (misma unidad que el inventario)"
     },
     { label: "Humedad Inicial (%)", value: humedadInicial, setter: setHumedadInicial, type: "Float" },
+    { label: "Peso bruto (lb) - opcional", value: pesoBrutoLbEntrada, setter: setPesoBrutoLbEntrada, type: "Float", tooltip: "Peso real del café húmedo que entra a secar. Si se deja vacío, se estima desde el oro" },
+    { label: "Sacos - opcional", value: sacosEntrada, setter: setSacosEntrada, type: "integer" },
     { label: "Observaciones Generales", value: observaciones, setter: setObservaciones, type: "text" }
   ];
 
