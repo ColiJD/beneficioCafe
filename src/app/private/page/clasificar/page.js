@@ -106,6 +106,7 @@ export default function ClasificarPage() {
     }
   };
 
+  const editable = (l) => (l.origen === "CLASIFICACION" || l.origen === "SECADO") && l.estado !== "Anulado" && puedeEditar;
   const editar = (l) => (setPaso(0), setForm({ ...l, observaciones: l.observaciones ?? "" }));
   const anular = async (l) => {
     const res = await fetch(`/api/clasificar/${l.loteID}`, { method: "DELETE" });
@@ -206,7 +207,7 @@ export default function ClasificarPage() {
         <div style={{ opacity: 0.55, fontSize: 12 }}>saldo {qq(l.saldoQQ)}</div>
       </div>
     ) },
-    { title: "Avance", render: (_, l) => <Avance l={l} abrir={[l.origen === "CLASIFICACION" && puedeEditar ? () => editar(l) : null, l.origen === "CLASIFICACION" && puedeEditar ? () => editar(l) : null, () => abrirDefectos(l)]} /> },
+    { title: "Avance", render: (_, l) => <Avance l={l} abrir={[editable(l) ? () => editar(l) : null, editable(l) ? () => editar(l) : null, () => abrirDefectos(l)]} /> },
     {
       title: "", align: "right", width: 230, render: (_, l) => (
         <Space size="small">
@@ -214,7 +215,7 @@ export default function ClasificarPage() {
           <BotonPdf titulo="Ficha del lote en PDF" onClick={() => fichaPDF(l)} />
           {l.estado !== "Anulado" && <BotonQr titulo="Imprimir etiqueta con QR" onClick={() => imprimirQR(l)} />}
           {l.origen !== "SALDO_ANTERIOR" && l.estado !== "Anulado" && <BotonAnalisis titulo="Análisis de defectos" onClick={() => abrirDefectos(l)} />}
-          {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeEditar && <BotonEditar titulo="Modificar" onClick={() => editar(l)} />}
+          {editable(l) && <BotonEditar titulo="Modificar" onClick={() => editar(l)} />}
           {l.origen === "CLASIFICACION" && l.estado !== "Anulado" && puedeAnular && (
             <Popconfirm title={`¿Anular el lote ${l.codigo}?`} description="El café vuelve a Por clasificar. Solo se puede si el lote no se ha usado." okText="Anular" cancelText="No" onConfirm={() => anular(l)}>
               <BotonEliminar titulo="Anular lote" />

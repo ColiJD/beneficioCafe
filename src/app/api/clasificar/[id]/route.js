@@ -4,11 +4,11 @@ import { ErrorNegocio, TX_ESPERA, respuestaError } from "@/lib/inventarioMov";
 import { moverLote, validarEdicion, guardarSeco } from "@/lib/lotes";
 
 // Bloquea el lote y comprueba que sea una clasificación vigente (no saldo anterior, no anulada).
-async function lotePropio(tx, id) {
+async function lotePropio(tx, id, soloClasificado = true) {
   await tx.$queryRaw`SELECT loteID FROM lote WHERE loteID = ${Number(id)} FOR UPDATE`;
   const l = await tx.lote.findUnique({ where: { loteID: Number(id) } });
   if (!l) throw new ErrorNegocio("El lote no existe", 404);
-  if (l.origen !== "CLASIFICACION") throw new ErrorNegocio("Solo se pueden modificar o anular lotes clasificados");
+  if (l.origen !== "CLASIFICACION" && (soloClasificado || l.origen !== "SECADO")) throw new ErrorNegocio("Solo se pueden modificar lotes clasificados o de café seco; anular, solo los clasificados");
   if (l.estado === "Anulado") throw new ErrorNegocio("El lote ya está anulado");
   return l;
 }
@@ -23,7 +23,7 @@ export async function PUT(req, { params }) {
     // Sin responsable escrito (lote anterior sin él), lo es quien modifica (el usuario de la sesión).
     const f = validarEdicion({ ...body, responsable: String(body.responsable ?? "").trim() || s.user.name || s.user.email });
     const r = await prisma.$transaction(async (tx) => {
-      const l = await lotePropio(tx, id);
+      const l = await lotePropio(tx, id, false);
       const lote = await tx.lote.update({
         where: { loteID: l.loteID },
         data: { variedadID: f.variedadID, calidadID: f.calidadID, fincaID: f.fincaID, humedad: f.humedad, clienteID: f.clienteID, observaciones: f.observaciones },
