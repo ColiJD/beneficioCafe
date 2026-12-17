@@ -14,6 +14,7 @@ async function crearRegistro(req) {
   try {
     const body = await req.json();
     const { cantidadQQ, nota, pesoSalidaLb, pesoEntradaLb } = body;
+    const sacos = Number(body.sacos) > 0 ? Math.trunc(Number(body.sacos)) : 0; // los mismos sacos salen y entran
     const fromProductID = Number(body.fromProductID);
     const toProductID = Number(body.toProductID);
 
@@ -61,8 +62,8 @@ async function crearRegistro(req) {
       // 🔹 4c️⃣ Procesar la transferencia
       // Reducir inventario origen (condicionado al saldo por si cambió en paralelo)
       // libras digitadas (reales) o, si no vienen, estimadas desde el oro
-      const pesoSalida = await pesoMov(tx, fromProductID, cantidad, 0, pesoSalidaLb);
-      const pesoEntrada = await pesoMov(tx, toProductID, cantidad, 0, pesoEntradaLb);
+      const pesoSalida = await pesoMov(tx, fromProductID, cantidad, sacos, pesoSalidaLb);
+      const pesoEntrada = await pesoMov(tx, toProductID, cantidad, sacos, pesoEntradaLb);
       const bajado = await tx.inventariocliente.updateMany({
         where: { productoID: fromProductID, cantidadQQ: { gte: cantidad }, pesoBrutoLb: { gte: pesoSalida.pesoBrutoLb } },
         data: { cantidadQQ: { decrement: cantidad }, pesoBrutoLb: { decrement: pesoSalida.pesoBrutoLb } },
@@ -91,7 +92,7 @@ async function crearRegistro(req) {
           referenciaTipo: `Transferencia de producto ${fromProductID} ➜ ${toProductID}`,
           referenciaID: toProductID,
           cantidadQQ: cantidad,
-          cantidadSacos: 0,
+          cantidadSacos: sacos,
           ...pesoSalida,
           nota:
             nota ||
@@ -107,7 +108,7 @@ async function crearRegistro(req) {
           referenciaTipo: `Transferencia desde ${fromProductID}`,
           referenciaID: fromProductID,
           cantidadQQ: cantidad,
-          cantidadSacos: 0,
+          cantidadSacos: sacos,
           ...pesoEntrada,
           nota: `Entrada por transferencia desde producto #${fromProductID}`,
         },
