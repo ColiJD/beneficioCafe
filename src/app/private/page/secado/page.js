@@ -519,8 +519,13 @@ export default function PageSecado() {
                   value={cantidadSalidaQQ}
                   onChange={setCantidadSalidaQQ}
                   min={0}
-                  max={selectedSecado.cantidadEntradaQQ}
+                  status={Number(cantidadSalidaQQ) > Number(selectedSecado.cantidadEntradaQQ) ? "warning" : undefined}
                 />
+                {Number(cantidadSalidaQQ) > Number(selectedSecado.cantidadEntradaQQ) && (
+                  <Text type="warning" style={{ fontSize: "12px", display: "block", marginTop: 4 }}>
+                    La salida ({cantidadSalidaQQ} QQ) es mayor que la entrada ({selectedSecado.cantidadEntradaQQ} QQ). Verifique que sea correcto.
+                  </Text>
+                )}
 
                 <Row gutter={16} style={{ marginTop: 12 }}>
                   <Col span={12}>
